@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.js';
 import {ARROW_LENGTH,DRAW_SECONDS,arrowPower,arrowSpeed,zoneDamage,ZONE_LABELS,dragFraction,bowNock,flexPoint,buildRakshas,buildBow,updateBow,buildArrow,styleArrowAstra,segmentHit,segmentHitsBolt,ballisticDirection,aimBow} from './archery.js?v=17';
-import {loadMonster,createMonster,poseMonster,tintMonster,dissolveHead,spriteFrame,chargeFraction} from './monster3d.js?v=17';
+import {loadMonster,createMonster,poseMonster,tintMonster,dissolveHead,spriteFrame,chargeFraction,buildRakshasWeapon,poseDeath,groundDeath} from './monster3d.js?v=23';
 import {deviceQuaternion,headingCalibration,alignedQuaternion,headingFromQuaternion,worldRobotPose,manualAimAllowed,targetCue} from './tracking.js';
 import {SHOT_INTERVAL,RELOAD_SECONDS,waveLayout,robotHealth,updatePatrol,armAttack,resolveAttack,stepTime,nearestVirtualHit,shouldResumeCamera,adaptiveAim,cameraFov} from './gameplay.js?v=17';
 import {DRAW_TIME,MIN_DRAW,REFIT_TIME,GRAVITY,pullProgress,drawProgress,releaseDecision,smooth,turnDelta,nextChargeState,beginGesture,slideGesture,gestureCharge,gaitAdvance} from './controls.js?v=21';
@@ -176,8 +176,8 @@ function init(){
  keyLight.shadow.bias=-0.0005;keyLight.shadow.normalBias=0.025;
  scene.add(keyLight);scene.add(keyLight.target);
 
- const rim=new T.DirectionalLight(0x88b4e8,1.25);
- rim.position.set(6,4,-8);
+ const rim=new T.DirectionalLight(0x8cc2ff,1.65);
+ rim.position.set(5,5.5,-9);
  scene.add(rim);
  lightningLight=new T.DirectionalLight(0xd8e8ff,0);
  lightningLight.position.set(0,18,-4);
@@ -189,8 +189,8 @@ function init(){
  scene.add(combatFlashLight);
 
  // Warm player-side torch fill so approaching Rakshas muscles, normal-mapped skin & bronze armor gleam
- const playerTorch=new T.PointLight(0xffb468,4.2,13,1.5);
- playerTorch.position.set(0.35,0.2,0.4);
+ const playerTorch=new T.PointLight(0xffb86c,4.6,14,1.45);
+ playerTorch.position.set(0.45,0.35,0.5);
  view.add(playerTorch);
 
  // Transparent shadow-catcher floor for AR & Motion Camera modes
@@ -248,7 +248,7 @@ function resize(){
  if(!renderer||xrSession)return;
  const w=window.innerWidth,h=window.innerHeight;
  view.aspect=w/h;
- baseFov=h>w?74:61;
+ baseFov=h>w?58:54;
  if(mode==='camera'&&dom.camera.videoWidth)baseFov=cameraFov(dom.camera.videoWidth,dom.camera.videoHeight,w,h);
  currentFov=baseFov;
  view.fov=currentFov;
@@ -331,58 +331,17 @@ function makeBlaster(){bow=buildBow(view);blaster=bow.g;blaster.scale.setScalar(
 
 function robotModel(wave,slot){
  const {kind}=slot,actor=createMonster(scene,kind,monsterData),{g,hitMeshes}=actor;
- const scale=1;g.scale.setScalar(scale);
+ const scale=kind==='boss'?1.18:1;g.scale.setScalar(scale);
  const shadow=mesh(g,'CircleGeometry',[.50,32],new T.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.38,depthWrite:false}),0,-.72,0,-Math.PI/2);shadow.scale.y=.78;
  const bar=group(g,0,1.35,0);
  const frame=mesh(bar,'PlaneGeometry',[.72,.075],new T.MeshBasicMaterial({color:0xc89b5a,transparent:true,opacity:.65,depthTest:false}),0,0,-.002);frame.renderOrder=4;
  const bg=mesh(bar,'PlaneGeometry',[.68,.052],new T.MeshBasicMaterial({color:0x17100a,depthTest:false}));bg.renderOrder=5;
  const fill=mesh(bar,'PlaneGeometry',[.66,.034],new T.MeshBasicMaterial({color:kind==='boss'?0xff6b2b:0xffa852,depthTest:false}),0,0,.003);fill.renderOrder=6;
  const chargeRing=mesh(g,'RingGeometry',[.47,.54,36],new T.MeshBasicMaterial({color:kind==='boss'?0xff471a:0xff7641,side:T.DoubleSide,transparent:true,opacity:0,depthWrite:false}),0,-.70,0,-Math.PI/2);chargeRing.visible=false;
- const wpnMats=[];
- const darkIron=new T.MeshStandardMaterial({color:0x2b2422,metalness:.82,roughness:.36});
- const wpnColor=kind==='scout'?0x6eff3a:kind==='guard'?0xa266ff:kind==='boss'?0xff3d0e:0xff6a1c;
- const wpnGlow=new T.MeshBasicMaterial({color:wpnColor,transparent:true,opacity:.92,blending:T.AdditiveBlending});
- wpnMats.push(darkIron,wpnGlow);
- const flareMat=new T.MeshBasicMaterial({color:wpnColor,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending});
- wpnMats.push(flareMat);
- const weaponFlare=new T.Mesh(geometry('OctahedronGeometry',[.14,1]),flareMat);
- weaponFlare.visible=false;
- if(kind==='scout'&&actor.joints.handL){
-  // Asura Archer: Dark curved Rakshas Bow + glowing string in left hand
-  const rBow=group(actor.joints.handL,0,.04,.08);
-  mesh(rBow,'TorusGeometry',[.34,.022,6,18,Math.PI*1.15],darkIron,0,0,0,0,0,-Math.PI*.57);
-  mesh(rBow,'CylinderGeometry',[.006,.006,.64,6],wpnGlow,-.16,0,0);
-  weaponFlare.position.set(0,.02,.22);actor.joints.handR?.add(weaponFlare);
- }else if(kind==='guard'&&actor.joints.handR){
-  // Armored Guard: Obsidian Hex-Shield on left arm + Violet Trishul in right hand
-  if(actor.joints.handL){
-   const sh=group(actor.joints.handL,-.08,.04,.08);
-   mesh(sh,'CylinderGeometry',[.32,.28,.05,6],darkIron,0,0,0,Math.PI/2,0,0);
-   mesh(sh,'TorusGeometry',[.26,.022,6,6],wpnGlow,0,0,.03);
-  }
-  const tri=group(actor.joints.handR,0,.06,.12);
-  mesh(tri,'CylinderGeometry',[.02,.024,1.15,8],darkIron,0,.18,0,Math.PI*.14,0,0);
-  mesh(tri,'ConeGeometry',[.055,.26,5],wpnGlow,0,.78,.12,Math.PI*.14,0,0);
-  mesh(tri,'ConeGeometry',[.036,.18,4],wpnGlow,-.10,.70,.10,Math.PI*.14,0,.28);
-  mesh(tri,'ConeGeometry',[.036,.18,4],wpnGlow,.10,.70,.10,Math.PI*.14,0,-.28);
-  weaponFlare.position.set(0,.78,.12);tri.add(weaponFlare);
- }else if(kind==='boss'&&actor.joints.handR){
-  // Obsidian King: Colossal Flaming Maha-Trishul
-  const tri=group(actor.joints.handR,0,.08,.14);
-  mesh(tri,'CylinderGeometry',[.032,.036,1.45,8],darkIron,0,.25,0,Math.PI*.12,0,0);
-  mesh(tri,'ConeGeometry',[.08,.36,5],wpnGlow,0,1.02,.14,Math.PI*.12,0,0);
-  mesh(tri,'ConeGeometry',[.052,.25,4],wpnGlow,-.16,.90,.12,Math.PI*.12,0,.32);
-  mesh(tri,'ConeGeometry',[.052,.25,4],wpnGlow,.16,.90,.12,Math.PI*.12,0,-.32);
-  weaponFlare.position.set(0,1.02,.14);tri.add(weaponFlare);
- }else if(actor.joints.handR){
-  // Rakshas Warrior: Blazing Curved Asura Fire-Blade
-  const bld=group(actor.joints.handR,0,.04,.12);
-  mesh(bld,'CylinderGeometry',[.02,.022,.26,6],darkIron,0,0,0,Math.PI*.35,0,0);
-  mesh(bld,'ConeGeometry',[.055,.68,4],wpnGlow,0,.34,.22,Math.PI*.35,0,0);
-  weaponFlare.position.set(0,.52,.32);bld.add(weaponFlare);
- }
+ const wpn=buildRakshasWeapon(kind,actor);
+ const weaponFlare=wpn.weaponFlare;
  const hp=wave===1?3:Math.max(3,robotHealth(wave,kind)*3);
- const r={...slot,g,actor,shadow,bar,fill,chargeRing,weaponFlare,scale,hp,maxHp:hp,attackAt:null,flash:0,radius:1.35,hitMeshes,limpUntil:0,staggerUntil:0,burnUntil:0,burnTick:0,stunUntil:0,galeUntil:0,hitPart:'',walkCycle:slot.phase,poseState:{cycle:0,walk:0,attack:0,hit:0},ownedMaterials:[shadow.material,frame.material,bg.material,fill.material,chargeRing.material,...wpnMats,...actor.materials]};
+ const r={...slot,g,actor,shadow,bar,fill,chargeRing,weaponFlare,weaponMain:wpn.mainWeapon,weaponOff:wpn.offWeapon,droppedWeapons:[],weaponGeos:wpn.geometries,weaponMats:wpn.materials,scale,hp,maxHp:hp,attackAt:null,flash:0,radius:1.35,hitMeshes,limpUntil:0,staggerUntil:0,burnUntil:0,burnTick:0,stunUntil:0,galeUntil:0,hitPart:'',walkCycle:slot.phase,poseState:{cycle:0,walk:0,attack:0,hit:0},ownedMaterials:[shadow.material,frame.material,bg.material,fill.material,chargeRing.material,...wpn.materials,...actor.materials]};
  for(const m of hitMeshes)m.userData.robot=r;
  return r;
 }
@@ -390,9 +349,46 @@ function robotModel(wave,slot){
 function discardRobot(r){
  removeBurnFx(r);
  scene.remove(r.g);
+ for(const dw of r.droppedWeapons||[])scene.remove(dw.obj);
+ for(const g of r.weaponGeos||[])g.dispose();
  for(const m of r.ownedMaterials||[])m.dispose();
  for(const o of r.hitMeshes)delete o.userData.robot;
  for(let i=embedded.length-1;i>=0;i--){if(embedded[i].robot===r){embedded[i].obj.removeFromParent();embedded.splice(i,1)}}
+}
+
+function killRobot(r,point,zone='body',color=0xff7b29){
+ if(r.deathAt!==undefined)return;
+ const isBoss=r.kind==='boss';
+ sound('kill');
+ vibrate(isBoss?[32,26,50]:[18,22]);
+ triggerHitStop(isBoss?85:42);
+ fovPunch=Math.max(fovPunch,isBoss?3.4:1.8);
+ shakePower=Math.max(shakePower,isBoss?.036:.014);
+ pulseCombatLight(point,color,isBoss?9.0:5.5);
+ makeBurst(point,color,isBoss?42:28,isBoss?6.8:5.6);
+ r.bar.visible=false;r.chargeRing.visible=false;
+ if(r.weaponFlare)r.weaponFlare.visible=false;
+ r.deathAt=time;r.deathZone=zone;r.deathSeed=Math.random()>.5?1:-1;
+ r.deathDur=isBoss?2.1:1.55;r.slammed=false;r.ashTick=0;
+ r.deathBaseY=r.g.position.y;r.deathYaw=r.g.rotation.y;
+ // Detach forged weapon(s) into world space so they fly free and clatter onto the temple floor
+ r.droppedWeapons=[];
+ for(const [wpnObj,side] of [[r.weaponMain,1],[r.weaponOff,-1]]){
+  if(!wpnObj||!wpnObj.parent)continue;
+  scene.attach(wpnObj);
+  r.droppedWeapons.push({
+   obj:wpnObj,
+   bounds:new T.Box3(),
+   vx:(Math.random()*.8+.7)*side,
+   vy:1.9+Math.random()*1.1,
+   vz:(Math.random()-.5)*1.4,
+   rvx:(Math.random()*5+4)*side,
+   rvz:(Math.random()*4+3)*-side,
+   bounced:false
+  });
+ }
+ fallen.push(r);robots=robots.filter(x=>x!==r);noteMultiKill();saveBest();
+ if(!robots.length)scheduleWaveClear();
 }
 function discardEffect(e){scene.remove(e.obj);if(!e.sharedGeometry)e.obj.geometry?.dispose();e.obj.material?.dispose();if(e.mats)for(const m of e.mats)m.dispose()}
 function clearRobots(){
@@ -413,6 +409,7 @@ function spawnWave(){
   const r=robotModel(run.wave,slot);
   r.g.position.copy(worldRobotPose(arenaOrigin,r.angle,r.dist,arenaFloor+r.scale*.74));
   r.g.rotation.y=Math.atan2(arenaOrigin.x-r.g.position.x,arenaOrigin.z-r.g.position.z);
+  r.prevAngle=r.angle;r.groundCorr=0;
   robots.push(r);
  }
  const boss=robots.some(r=>r.kind==='boss');
@@ -758,14 +755,17 @@ function updateCrosshairCharge(fraction){
 }
 
 function updateBowLayout(fraction,reloadBob=0){
- const depth=1.28;
+ const depth=1.18-fraction*.14;
  const projY=mode==='xr'&&view.projectionMatrix.elements[5]>0.1?view.projectionMatrix.elements[5]:0;
  const halfH=projY?(depth/projY):(Math.tan(view.fov*Math.PI/360)*depth),halfW=halfH*view.aspect;
- const steadiness=1-fraction*.72;
- const swayX=Math.sin(time*1.35)*.006*steadiness;
- const swayY=Math.sin(time*2.7)*.004*steadiness;
- blaster.position.set(-halfW*(view.aspect<1?.48:.33)+aimX*halfW*.18+swayX,-halfH*(.48-.12*fraction)-reloadBob+swayY,-depth+recoil*.13);
- blaster.scale.setScalar(Math.min(.76,halfH*.91));
+ const steadiness=1-fraction*.80;
+ const swayX=Math.sin(time*1.35)*.005*steadiness;
+ const swayY=Math.sin(time*2.7)*.0035*steadiness;
+ const xBase=view.aspect<1?(.40-.12*fraction):(.30-.08*fraction);
+ const yBase=.40-.14*fraction;
+ blaster.position.set(-halfW*xBase+aimX*halfW*.16+swayX,-halfH*yBase-reloadBob+swayY,-depth+recoil*.14);
+ blaster.rotation.z=-(.06+.14*fraction)+aimX*.08;
+ blaster.scale.setScalar(Math.min(.82,halfH*.96));
 }
 
 function fallbackBowLayout(w,h,f){const size=Math.min(h,w*1.42),x=(w-size)/2-(w-size)*.15+(w<h?w*.12:0)+aimX*w*.22,y=h-size+recoil*h*.08;return {size,x,y,angle:-aimX*.26}}
@@ -957,10 +957,7 @@ function damageRobotExtra(r,amount,point,label,cls,color){
  if(r.hp<=0){
   recordHit(run,true);
   astraEnergy=gainAstraEnergy(astraEnergy,14);
-  sound('kill');makeBurst(point,color,24,5.4);
-  r.bar.visible=false;r.chargeRing.visible=false;r.deathAt=time;r.deathZone='body';
-  fallen.push(r);robots=robots.filter(x=>x!==r);noteMultiKill();saveBest();
-  if(!robots.length)scheduleWaveClear();
+  killRobot(r,point,'body',color);
  }
 }
 
@@ -1167,11 +1164,7 @@ function impact(hit,power,astra=getAstra('steel')){
  vibrate(critical?[16,24,24]:20);
  if(r.hp<=0){
   astraEnergy=gainAstraEnergy(astraEnergy,14);
-  sound('kill');
-  makeBurst(point,isElem?astra.color:0xff7b29,28,5.6);
-  r.bar.visible=false;r.chargeRing.visible=false;r.deathAt=time;r.deathZone=zone;
-  fallen.push(r);robots=robots.filter(x=>x!==r);noteMultiKill();saveBest();
-  if(!robots.length)scheduleWaveClear();
+  killRobot(r,point,zone,isElem?astra.color:0xff7b29);
  }
  if(isElem)triggerAstraEffect(astra,point,r,preState);
  updateHud();
@@ -1306,7 +1299,8 @@ function updateOrientation(dt){
   if(keysHeld.has('ArrowDown')||keysHeld.has('KeyS'))pitch=Math.max(-1.05,pitch-turnSpeed*.78*dt);
   const sx=shakePower>0?(Math.random()-.5)*shakePower:0;
   const sy=shakePower>0?(Math.random()-.5)*shakePower:0;
-  view.rotation.set(pitch+sy,yaw+sx,0,'YXZ');
+  const breath=(1-visualDraw*.85)*.0022*Math.sin(time*1.7);
+  view.rotation.set(pitch+sy+breath,yaw+sx,0,'YXZ');
  }
 }
 
@@ -1490,9 +1484,9 @@ function renderCanvas(ctx,canvas){
    ctx.restore();
   }else{const bg=ctx.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#171e29');bg.addColorStop(.50,'#463b2f');bg.addColorStop(1,'#221b14');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h)}
  }
- for(const {r,p} of [...robots,...fallen].map(r=>({r,p:project(r.deathAt!==undefined?r.g.position:new T.Vector3(r.g.position.x,arenaFloor+.74,r.g.position.z))})).filter(x=>x.p).sort((a,b)=>b.p.z-a.p.z)){
-  const k=p.scale;if(p.x<-k*2||p.x>w+k*2)continue;ctx.save();ctx.translate(p.x,p.y);ctx.scale(k,k);
-  if(r.deathAt!==undefined){const q=Math.min(1,(time-r.deathAt)/.55);ctx.rotate(q*1.25);ctx.globalAlpha=1-q*.55}
+ for(const {r,p} of [...robots,...fallen].map(r=>({r,p:project(r.deathAt!==undefined?r.g.position:new T.Vector3(r.g.position.x,arenaFloor+.74*r.scale,r.g.position.z))})).filter(x=>x.p).sort((a,b)=>b.p.z-a.p.z)){
+  const k=p.scale*r.scale;if(p.x<-k*2||p.x>w+k*2)continue;ctx.save();ctx.translate(p.x,p.y);ctx.scale(k,k);
+  if(r.deathAt!==undefined){const q=Math.min(1,(time-r.deathAt)/(r.deathDur||1.55));ctx.rotate(q*1.25);ctx.globalAlpha=1-q}
   ellipse(0,.74,.49,.09,'#0006');
   const {cycle,walk,attack,hit}=r.poseState;
   if(atlas.complete&&atlas.naturalWidth){
@@ -1591,7 +1585,7 @@ function tick(now,frame=null){
 
  // Hold zoom FOV steady until any pendingShot has committed so aim never shifts on release
  if(mode==='demo'&&!pendingShot){
-  const targetFov=baseFov-(heldFire?visualDraw*6.5:0)+fovPunch;
+  const targetFov=baseFov-(heldFire?visualDraw*7.5:0)+fovPunch;
   if(Math.abs(currentFov-targetFov)>.02){
    currentFov=smooth(currentFov,targetFov,realDt||.016,14);
    view.fov=currentFov;view.updateProjectionMatrix();
@@ -1714,9 +1708,10 @@ function tick(now,frame=null){
    if(mode==='demo'&&!canvasFallback)makeDustPuff(p);
   }
   r.footPhase=footPhase;
-  const bob=Math.abs(Math.sin(r.walkCycle))*.055*walk;
-  p.copy(worldRobotPose(arenaOrigin,r.angle,r.dist,arenaFloor+.74+bob));
-  r.shadow.position.y=-.74-bob;r.chargeRing.position.y=-.72-bob;
+  const bob=Math.abs(Math.sin(r.walkCycle))*.055*walk*r.scale;
+  const baseH=r.scale*.74;
+  p.copy(worldRobotPose(arenaOrigin,r.angle,r.dist,arenaFloor+baseH+bob));
+  r.shadow.position.y=-.74-bob/r.scale;r.chargeRing.position.y=-.72-bob/r.scale;
   const engageDist=r.kind==='scout'?9.6:r.kind==='boss'?9.2:8.2;
   const inCombatRange=atRing||r.dist<=engageDist;
   const warning=armAttack(r,time,inCombatRange&&(run.wave!==1||run.shots>0||time>2.2));
@@ -1735,7 +1730,16 @@ function tick(now,frame=null){
   r.chargeRing.material.opacity=warning?.68+.24*Math.sin(time*18):r.kind==='boss'?.26+.12*Math.sin(time*4):0;
   const attack=resolveAttack(r,time,nextDamageTime,run.wave);nextDamageTime=attack.nextDamageTime;
   if(attack.damage)r.strikeUntil=time+.35;
-  g.rotation.y=Math.atan2(view.position.x-p.x,view.position.z-p.z);
+  // Smooth natural facing yaw with strafe lead & body lean (replaces robotic billboard snap)
+  const angVel=dt>0?(r.angle-(r.prevAngle??r.angle))/dt:0;
+  r.prevAngle=r.angle;
+  const strafeLead=warning?0:Math.max(-.22,Math.min(.22,angVel*.55*walk));
+  const targetYaw=Math.atan2(view.position.x-p.x,view.position.z-p.z)+strafeLead;
+  let yawDiff=targetYaw-g.rotation.y;
+  while(yawDiff>Math.PI)yawDiff-=Math.PI*2;
+  while(yawDiff<-Math.PI)yawDiff+=Math.PI*2;
+  g.rotation.y+=yawDiff*(1-Math.exp(-dt*(warning?13:7.5)));
+  g.rotation.z=smooth(g.rotation.z,warning?0:Math.max(-.09,Math.min(.09,-angVel*.24*walk)),dt,8);
   const cycle=r.walkCycle,wind=warning?Math.max(0,Math.min(1,1-(r.attackAt-time)/.65)):0;
   const strike=time<(r.strikeUntil||0)?Math.max(0,(r.strikeUntil-time)/.35):0;
   const attackPose=Math.max(wind*wind*(3-2*wind),strike*strike);
@@ -1745,11 +1749,14 @@ function tick(now,frame=null){
   const burnPulse=burning?(.68+.32*Math.sin(time*24)):0;
   const stunPulse=stunned?(.65+.35*Math.sin(time*38)):0;
   tintMonster(r.actor,hit,1,wind,{burn:burnPulse,stun:stunPulse});
+  // Update world matrices BEFORE sampling feet so grounding has zero 1-frame lag jitter
+  g.updateMatrixWorld(true);
   const fL=r.actor.joints.footL.localToWorld(_v1.set(0,-.11,.035)).y;
   const fR=r.actor.joints.footR.localToWorld(_v2.set(0,-.11,.035)).y;
   const footY=fL<fR?fL:fR;
-  const correction=Math.max(-.25,Math.min(.18,arenaFloor-footY));
-  p.y+=correction;r.shadow.position.y=-.74-bob-correction;r.chargeRing.position.y=-.72-bob-correction;
+  const targetCorr=Math.max(-.28,Math.min(.24,arenaFloor-footY));
+  r.groundCorr=smooth(r.groundCorr??targetCorr,targetCorr,dt,18);
+  p.y+=r.groundCorr;r.shadow.position.y=-.74-(bob+r.groundCorr)/r.scale;r.chargeRing.position.y=-.72-(bob+r.groundCorr)/r.scale;
   if(attack.damage)sendEnemyBolt(r,attack.damage);
   r.bar.visible=r.hp<r.maxHp||warning||lastAim?.robot===r;
   r.bar.quaternion.copy(_q1.copy(g.quaternion).invert().multiply(view.quaternion));
@@ -1781,10 +1788,57 @@ function tick(now,frame=null){
  advanceArrows(dt);
  for(let i=embedded.length-1;i>=0;i--){if(time>=embedded[i].until){embedded[i].obj.removeFromParent();embedded.splice(i,1)}}
  for(let i=fallen.length-1;i>=0;i--){
-  const r=fallen[i],t=Math.min(1,(time-r.deathAt)/.85);
-  r.g.rotation.x=-1.35*t*t;r.g.rotation.z=.20*t;r.g.position.y=arenaFloor+.74-.42*t*t;
-  if(r.deathZone==='head')dissolveHead(r.actor,t);
-  if(t>.48)tintMonster(r.actor,0,Math.max(0,(1-t)/.52));
+  const r=fallen[i],dur=r.deathDur||1.55,t=Math.min(1,(time-r.deathAt)/dur);
+  const dp=poseDeath(r.actor,t,r.deathZone||'body',r.deathSeed||1);
+  r.g.position.y=(r.deathBaseY??(arenaFloor+.74*r.scale))+dp.dropY*r.scale;
+  // Subtle knockback drift during initial stagger
+  if(t<.26){
+   const back=.75*dt*(1-t/.26);
+   r.g.position.x-=Math.sin(r.deathYaw||0)*back;
+   r.g.position.z-=Math.cos(r.deathYaw||0)*back;
+  }
+  if(r.deathZone==='head')dissolveHead(r.actor,Math.min(1,t*1.35));
+  groundDeath(r.actor,arenaFloor);
+  r.shadow.position.y=(arenaFloor-r.g.position.y)/r.scale;
+  // Ground-slam dust cloud + shockwave when body hits temple stone
+  if(dp.slammed&&!r.slammed){
+   r.slammed=true;
+   const groundPos=new T.Vector3(r.g.position.x,arenaFloor+.08,r.g.position.z);
+   makeBurst(groundPos,0xc8a472,r.kind==='boss'?24:14,r.kind==='boss'?4.2:2.8);
+   spawnShockwave(groundPos,0xff9440,r.kind==='boss'?4.2:2.4,.35,true);
+   if(r.kind==='boss')shakePower=Math.max(shakePower,.024);
+  }
+  // Animate dropped forged weapons spinning and bouncing on the temple floor
+  for(const dw of r.droppedWeapons||[]){
+   dw.vy-=9.2*dt;
+   dw.obj.position.x+=dw.vx*dt;dw.obj.position.y+=dw.vy*dt;dw.obj.position.z+=dw.vz*dt;
+   dw.obj.rotation.x+=dw.rvx*dt;dw.obj.rotation.z+=dw.rvz*dt;
+   const weaponFloor=dw.bounds.setFromObject(dw.obj).min.y;
+   if(weaponFloor<arenaFloor+.02){
+    dw.obj.position.y+=arenaFloor+.02-weaponFloor;
+    if(!dw.bounced){
+     dw.bounced=true;dw.vy=Math.abs(dw.vy)*.32;dw.vx*=.55;dw.vz*=.55;dw.rvx*=.35;dw.rvz*=.35;
+     makeBurst(dw.obj.position.clone(),0xffc978,6,2.2);
+    }else{
+     dw.vy=0;dw.vx*=.82;dw.vz*=.82;dw.rvx*=.75;dw.rvz*=.75;
+    }
+   }
+  }
+  // Phase 3: Sacred ash & rising soul-ember dissolution (instead of plain fade)
+  if(t>.56){
+   const fade=Math.max(0,(1-t)/.44);
+   const ember=Math.sin((1-fade)*Math.PI);
+   tintMonster(r.actor,0,fade,0,{burn:ember*1.25});
+   if(r.actor.materials[1])r.actor.materials[1].emissiveIntensity=Math.max(0,fade*1.2);
+   for(const m of r.weaponMats||[]){if(m&&'opacity' in m){m.transparent=true;m.opacity=fade}}
+   r.shadow.material.opacity=.38*fade;
+   if(time>=r.ashTick&&fade>.15){
+    r.ashTick=time+.12;
+    makeBurst(new T.Vector3(r.g.position.x+(Math.random()-.5)*.6,arenaFloor+.22,r.g.position.z+(Math.random()-.5)*.6),0xffa842,5,2.4);
+   }
+  }else if(t>.12&&r.actor.materials[1]){
+   r.actor.materials[1].emissiveIntensity=Math.max(0,(1-t/.56)*2.0);
+  }
   if(t>=1){discardRobot(r);fallen.splice(i,1)}
  }
 
@@ -1911,7 +1965,7 @@ function beginRun(placed=false){
  scene.background=mode==='demo'?new T.Color(0x111722):null;
  scene.fog=mode==='demo'?new T.FogExp2(0x141b24,.032):null;
  if(mode!=='xr'){
-  view.position.set(0,mode==='demo'?1.45:1.5,0);view.rotation.set(0,0,0);
+  view.position.set(0,mode==='demo'?1.56:1.54,0);pitch=mode==='demo'?-.04:0;yaw=0;view.rotation.set(pitch,0,0,'YXZ');
   arenaOrigin.set(0,0,0);arenaFloor=0;arenaHeading=0;arenaDistance=mode==='demo'?5.5:4.8;
   if(mode==='camera'&&orientation){orientationBase=headingCalibration(orientation);view.quaternion.copy(alignedQuaternion(orientationBase,orientation))}
   else orientationBase=null;

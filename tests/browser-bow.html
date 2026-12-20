@@ -53,7 +53,15 @@ try{
  check(ammo()===7,'Buffered hold fires once when released after reload');
  pointer($('fire'),'pointerdown');await wait(100);$('pauseBtn').click();await wait(100);pointer(w,'pointerup');
  check(!$('fire').classList.contains('drawing'),'Pausing cancels a held bow');
- check($('versionLabel').textContent.includes('V22'),'V22 version is visible');
+ check($('versionLabel').textContent.includes('V23'),'V23 version is visible');
+ const restart=[...d.querySelectorAll('#modalActions button')].find(el=>el.textContent==='Restart run');
+ restart.click();await until(()=>$('modal').hidden&&Number($('ammo').textContent)===8);
+ pointer($('fire'),'pointerdown');await until(()=>$('fire').classList.contains('charged'));pointer(w,'pointerup');
+ await until(()=>Number($('score').textContent)>0);
+ check(Number($('score').textContent)>0,'A centered full-draw shot defeats the opening enemy');
+ await until(()=>Number($('wave').textContent)>=2);
+ check(Number($('wave').textContent)>=2,'Death animation and dropped-weapon cleanup allow the next wave');
+ $('pauseBtn').click();
  out.textContent+='\nALL CHECKS PASSED';
 }catch(e){out.textContent+='\nFAIL '+e.stack}
 </script>

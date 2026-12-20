@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
 import * as T from '../dist/vendor/three.module.js';
-import {compileMonster,createMonster,poseMonster,tintMonster,dissolveHead,spriteFrame,chargeFraction} from '../dist/monster3d.js';
+import {compileMonster,createMonster,poseMonster,tintMonster,dissolveHead,spriteFrame,chargeFraction,buildRakshasWeapon,poseDeath,groundDeath} from '../dist/monster3d.js';
 import {segmentHit} from '../dist/archery.js';
 const raw=JSON.parse(fs.readFileSync(new URL('../dist/assets/rakshas3d.json',import.meta.url)));
 const model=compileMonster(raw);
@@ -30,4 +30,63 @@ test('fallback atlas selects only valid animation frames and death does not alte
  for(let t=-100;t<100;t+=.1)assert.ok(spriteFrame(t,1,0,0)>=0&&spriteFrame(t,1,0,0)<24);
  assert.equal(spriteFrame(0,0,0,0),24);assert.equal(spriteFrame(0,0,.85,0),31);assert.equal(spriteFrame(0,0,0,.9),36);
  const a=createMonster(new T.Scene(),'boss',model);dissolveHead(a,1);assert.equal(a.joints.head.visible,false);assert.deepEqual(a.g.scale.toArray(),[1,1,1]);tintMonster(a,0,.3);assert.equal(a.materials[0].opacity,.3);
+});
+
+test('buildRakshasWeapon creates original PBR forged weapons for every archetype',()=>{
+ for(const kind of ['drone','scout','guard','boss']){
+  const a=createMonster(new T.Scene(),kind,model);
+  const w=buildRakshasWeapon(kind,a);
+  assert.ok(w.mainWeapon,'main weapon exists for '+kind);
+  assert.ok(w.weaponFlare,'weapon flare exists for '+kind);
+  assert.ok(w.geometries.length>=4,'detailed multi-part geometry for '+kind);
+  assert.ok(w.materials.some(m=>m.isMeshPhysicalMaterial&&m.metalness>=.8),'forged PBR metallic material for '+kind);
+  if(kind==='guard')assert.ok(w.offWeapon,'guard carries embossed Khetaka shield');
+  assert.equal(new Set(w.geometries).size,w.geometries.length,'weapon geometries have unique disposal ownership');
+  for(const geo of w.geometries)assert.ok(geo.attributes.position.array.every(Number.isFinite),'weapon vertices are finite');
+ }
+});
+test('poseDeath animates multi-stage articulated collapse without altering body scale',()=>{
+ const a=createMonster(new T.Scene(),'drone',model);
+ const p1=poseDeath(a,.12,'body',1);
+ const p2=poseDeath(a,.42,'body',1);
+ const p3=poseDeath(a,.75,'body',1);
+ assert.equal(p1.slammed,false);
+ assert.equal(p3.slammed,true);
+ assert.ok(p3.dropY<p2.dropY&&p2.dropY<p1.dropY,'body drops progressively to floor');
+ assert.ok(Math.abs(a.joints.shinL.rotation.x)>.5,'knees buckle on collapse');
+ assert.ok(Math.abs(a.joints.upperR.rotation.z)>.4,'arms splay during death');
+ assert.deepEqual(a.g.scale.toArray(),[1,1,1]);
+});
+
+test('death collapse stays above the arena floor at normal and boss scale, ignoring HUD geometry',()=>{
+ const bounds=new T.Box3(),body=new T.Box3();
+ for(const kind of ['drone','scout','guard','boss']){
+  const a=createMonster(new T.Scene(),kind,model),scale=kind==='boss'?1.18:1;
+  a.g.scale.setScalar(scale);
+  const hud=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial());
+  hud.position.y=-20;a.g.add(hud);
+  for(const floor of [0,1.2])for(const zone of ['body','head'])for(const seed of [-1,1])for(let step=0;step<=20;step++){
+   const t=step/20,pose=poseDeath(a,t,zone,seed);
+   a.g.position.y=floor+.74*scale+pose.dropY*scale;
+   const lift=groundDeath(a,floor);body.makeEmpty();
+   for(const mesh of a.hitMeshes)body.union(bounds.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld));
+   assert.ok(body.min.y>=floor+.009999,'body does not sink at '+kind+' '+t);
+   assert.ok(lift<1.5,'HUD planes must not lift the body');
+   assert.deepEqual(a.g.scale.toArray(),[scale,scale,scale]);
+  }
+  hud.geometry.dispose();hud.material.dispose();
+ }
+});
+
+test('dropping each forged weapon preserves its world pose under a scaled actor',()=>{
+ for(const kind of ['drone','scout','guard','boss']){
+  const scene=new T.Scene(),a=createMonster(scene,kind,model),w=buildRakshasWeapon(kind,a);
+  a.g.position.set(2,.9,-5);a.g.rotation.y=.7;a.g.scale.setScalar(1.18);
+  poseMonster(a,1.2,.8,.4);scene.updateMatrixWorld(true);
+  for(const obj of [w.mainWeapon,w.offWeapon].filter(Boolean)){
+   const before=obj.matrixWorld.clone();scene.attach(obj);obj.updateWorldMatrix(true,true);
+   assert.ok(before.elements.every((v,i)=>Math.abs(v-obj.matrixWorld.elements[i])<1e-8));
+   assert.equal(obj.parent,scene);
+  }
+ }
 });

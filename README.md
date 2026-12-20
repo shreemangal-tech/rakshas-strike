@@ -1,3 +1,10 @@
+## V23 — Forged weapons and combat animation
+
+- Applied the V23 forged bow, sword, shield and trident models, smoother enemy facing/grounding, larger boss presentation, closer bow framing and updated lighting.
+- Added articulated death collapse, detached weapon bounce, ground-slam effects and ash dissolution. Corrected body/weapon floor penetration, scale-aware death placement, Lite-mode boss sizing/fade, and the ground shockwave orientation. Weapon geometry is disposed with its owning enemy.
+- Kept the clean HUD and simple V21 bow input. Package and visible version labels now consistently identify V23.
+- Validation: 93 automated tests and 38 browser checks, including generated weapon geometry, world-pose preservation during detachment, floor clearance across archetypes/poses/scales, opening-enemy defeat and progression to the next wave. Physical phone camera and WebXR still need device testing.
+
 ## V22 — Clean gameplay HUD
 
 - Removed persistent instructions, hit descriptions, combo text, spell names, invocation messages and redundant banners from combat. Health, wave, score and ammo remain compact numbers with icons; charge and energy use rings/bars. Recovery notices still explain interrupted tracking.
