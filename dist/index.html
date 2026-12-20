@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#110e0b">
-  <meta name="description" content="Reality Strike V18 — Photorealistic AR & 3D fantasy archery survival against virtual rakshas.">
+  <meta name="description" content="Reality Strike V21 — Hold, aim and release. AR & 3D fantasy archery survival against virtual rakshas.">
   <title>Reality Strike — Rakshas Hunt</title>
-  <link rel="stylesheet" href="./style.css?v=20">
+  <link rel="stylesheet" href="./style.css?v=21">
   <link rel="manifest" href="./manifest.webmanifest">
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div class="home-note"><span>●</span> Solo survival · Virtual monsters only · Camera stays on device</div>
     </div>
     <footer class="home-footer">
-      <span>PERSONAL BEST <strong id="homeBest">0</strong> <span id="versionLabel" class="version-label">V18 · AR+</span></span>
+      <span>PERSONAL BEST <strong id="homeBest">0</strong> <span id="versionLabel" class="version-label">V21 · EASY BOW</span></span>
       <button class="text-btn" id="howTo">How to play</button>
     </footer>
   </section>
@@ -122,11 +122,11 @@
     <div id="dhyanaVignette" class="dhyana-vignette" aria-hidden="true"></div>
     <div id="mantraBanner" class="mantra-banner" hidden></div>
 
-    <div id="lookArea" aria-label="Drag to look around"></div>
+    <div id="lookArea" aria-label="Hold to draw, drag to aim, release to shoot"></div>
     <div id="drawZone" aria-label="Draw gesture area"></div>
     <div id="threatLeft" class="edge-threat left" hidden></div>
     <div id="threatRight" class="edge-threat right" hidden></div>
-    <div id="quickGuide" class="quick-guide" hidden>Press <strong>1–5</strong> or tap the <strong>Divya Astras</strong> below (Agni, Vayu, Vajra, Brahmastra). Click <strong>FPS AIM</strong> for mouse aiming (Left-Click hold to shoot).</div>
+    <div id="quickGuide" class="quick-guide" hidden><strong>HOLD → AIM → RELEASE</strong><br>Hold the play area or DRAW. Drag to aim in Training; turn your phone in AR. Lift your finger to shoot.</div>
 
     <div id="astraDock" class="astra-dock" aria-label="Divya Astra selector">
       <div class="tapasya-row">
@@ -162,7 +162,7 @@
       <div class="archery-controls">
         <button id="cancelDraw" class="cancel-draw" aria-label="Cancel draw" hidden>CANCEL DRAW</button>
         <div class="draw-panel">
-          <div id="drawText">GRAB STRING · PULL DOWN</div>
+          <div id="drawText">HOLD · DRAG TO AIM · RELEASE TO SHOOT</div>
           <div class="draw-track"><div id="drawMeter"></div></div>
         </div>
         <div class="bottom-right">
@@ -172,7 +172,7 @@
             <div class="reload-track"><div id="reloadProgress"></div></div>
           </div>
           <button id="reload" class="reload" aria-label="Refill arrows">↻<small>REFILL</small></button>
-          <button id="fire" class="fire" aria-label="Hold or pull down, then release to shoot">
+          <button id="fire" class="fire" aria-label="Hold to draw, drag to aim, release to shoot">
             <span class="bow-icon">➳</span>
             <b id="fireLabel">DRAW</b>
           </button>
@@ -202,6 +202,6 @@
   </div>
   <div id="toast" role="status" hidden></div>
 </main>
-<script type="module" src="./game.js?v=20"></script>
+<script type="module" src="./game.js?v=21"></script>
 </body>
 </html>

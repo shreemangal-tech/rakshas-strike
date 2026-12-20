@@ -3,7 +3,8 @@ import {ARROW_LENGTH,DRAW_SECONDS,arrowPower,arrowSpeed,zoneDamage,ZONE_LABELS,d
 import {loadMonster,createMonster,poseMonster,tintMonster,dissolveHead,spriteFrame,chargeFraction} from './monster3d.js?v=17';
 import {deviceQuaternion,headingCalibration,alignedQuaternion,headingFromQuaternion,worldRobotPose,manualAimAllowed,targetCue} from './tracking.js';
 import {SHOT_INTERVAL,RELOAD_SECONDS,waveLayout,robotHealth,updatePatrol,armAttack,resolveAttack,stepTime,nearestVirtualHit,shouldResumeCamera,adaptiveAim,cameraFov} from './gameplay.js?v=17';
-import {DRAW_TIME,MIN_DRAW,REFIT_TIME,GRAVITY,pullProgress,drawProgress,releaseDecision,smooth,turnDelta,nextChargeState,beginGesture,slideGesture,gestureCharge,gaitAdvance} from './controls.js?v=20';
+import {DRAW_TIME,MIN_DRAW,REFIT_TIME,GRAVITY,pullProgress,drawProgress,releaseDecision,smooth,turnDelta,nextChargeState,beginGesture,slideGesture,gestureCharge,gaitAdvance} from './controls.js?v=21';
+import {bindBowInput} from './bow-input.js?v=21';
 import {MAX_AMMO,waveCount,waveHealth,newRun,consumeShot,recordHit,damage,finishReload,accuracy} from './mechanics.js';
 import {SoundEngine} from './audio.js?v=18';
 import {ASTRAS,MAX_ASTRA_ENERGY,getAstra,canInvokeAstra,spendAstraEnergy,gainAstraEnergy} from './astras.js?v=17';
@@ -40,18 +41,19 @@ let best=0;try{const stored=Number(localStorage.getItem('rs-archery-best'));best
 
 let renderer,canvasFallback=false,scene,view,world,blaster,flash,keyLight,lightningLight=null,astraFlyLight=null,combatFlashLight=null,combatFlashPower=0,arShadowFloor,brazierLights=[],brazierFireMat=null,emberPoints=null,horizonMesh=null,bloom=null,bloomAutoOff=false,stormSky=null,skyFlash=0,sparkPool=null;
 let effects=[],robots=[],stream=null,mode='demo',running=false,paused=false,starting=false,ended=false,run=newRun(),time=0,last=0,reloadAt=0,nextWave=0,hitUntil=0,bannerUntil=0,damageUntil=0,recoil=0,shotAt=-1,toastTimer=0;
-let yaw=0,pitch=0,drag=null,orientation=null,orientationBase=null,cameraTouchFallback=false;
+let yaw=0,pitch=0,orientation=null,orientationBase=null,cameraTouchFallback=false;
 let orientationStamp=0,xrSession=null,xrHitSource=null,xrHitPoint=null,xrPlacer=null,xrPlacementStarted=0,trackingReady=true;
 let heldFire=false,heldPointer=null,nextDamageTime=0,streak=0,bestStreak=0,qualityScale=1.25,qualityAt=0,avgFrame=.016,rawOrientation=null,activeReference=null,referenceReset=false,streamInterrupted=false,resumeBusy=false,graphicsLost=false,runGeneration=0;
-let activeTouchId=null,pendingShot=null,aimX=0,drawSource=null,xrPlacementPending=false,xrNativeSource=null,lastPointerAt=0;
+let bowInput=null,pendingShot=null,aimX=0,drawSource=null,xrPlacementPending=false,xrNativeSource=null,lastPointerAt=0;
 let bow,drawAt=0,arrows=[],fallen=[],embedded=[],enemyBolts=[],impactUntil=0,drawCue=false,gesture=null,impactAnchor=null,visualDraw=0,lastAim=null,aimAt=-1,drawReleaseAt=-1,nextFootstep=0;
 let baseFov=61,currentFov=61,fovPunch=0,shakePower=0,astraEnergy=MAX_ASTRA_ENERGY,selectedAstra='steel',dhyanaFocus=100,dhyanaActive=false,hitStopUntil=0,mods=defaultModifiers(),activeBoons=null,boonOpenAt=0;
 let wantDraw=null,rightDrag=null,multiKillCount=0,multiKillAt=0,lastReloadPct=-1,lastDhyanaPct=-1,lastDrawPct=-1,lastDangerOp='';
 const _v1=new T.Vector3(),_v2=new T.Vector3(),_v3=new T.Vector3(),_q1=new T.Quaternion(),_c1=new T.Color(),_c2=new T.Color(),_c3=new T.Color();
 const keysHeld=new Set();
 const isDesktopFine=()=>window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches;
-const isCompactTouch=()=>!isDesktopFine()||window.innerWidth<=768;
 const isPointerLocked=()=>document.pointerLockElement===dom.lookArea;
+const canDragAim=()=>manualAimAllowed(mode)||(mode==='camera'&&cameraTouchFallback);
+const bowHint=()=>canDragAim()?'HOLD · DRAG TO AIM · RELEASE TO SHOOT':'HOLD · TURN PHONE TO AIM · RELEASE TO SHOOT';
 
 const atlas=new Image();atlas.src="./assets/rakshas-animation.webp?v=8";
 const bowAtlas=new Image();bowAtlas.src='./assets/bow-animation.webp?v=8';
@@ -415,7 +417,7 @@ function spawnWave(){
  }
  const boss=robots.some(r=>r.kind==='boss');
  banner(boss?'BOSS WAVE '+run.wave:'WAVE '+run.wave,boss?'Obsidian King approaches · Aim for the head':run.wave===1?'First Hunt · Draw & release to strike':'Defeat '+n+' rakshas',run.wave===1?2.1:2.2);
- dom.quickGuide.hidden=run.wave!==1||isCompactTouch();
+ dom.quickGuide.hidden=run.wave!==1;
  updateHud();
 }
 
@@ -441,7 +443,7 @@ function updateHud(){
  dom.reloadState.textContent=run.reloading?'REFILLING…':run.ammo===0?'EMPTY · REFILL':'ARROWS';
  dom.combo.hidden=streak<2;
  dom.combo.textContent=streak+' HIT STREAK';
- dom.fire.disabled=!trackingReady||run.reloading||run.ammo<=0;
+ dom.fire.disabled=!trackingReady||(run.ammo<=0&&!run.reloading&&!settings.autoReload);
  dom.reload.disabled=run.reloading||run.ammo>=MAX_AMMO+mods.bonusAmmo;
  updateBossHud();
  updateAstraHud();
@@ -688,7 +690,8 @@ function drawPower(){const d=releaseDecision(drawFraction());return d.shoot?d.po
 function startDraw(pointer=null,x=0,y=0,kind='pad',source='pointer'){
  if(!running||paused||ended||!trackingReady||heldFire)return false;
  if(pendingShot||run.reloading||run.ammo<=0||time-shotAt<REFIT_TIME){
-  if(run.ammo>0||run.reloading)wantDraw={pointer,x,y,kind,source};
+  if(run.ammo<=0&&!run.reloading&&settings.autoReload)reload();
+  if(run.ammo>0||run.reloading){wantDraw={pointer,x,y,kind,source};return true}
   return false;
  }
  wantDraw=null;
@@ -713,8 +716,17 @@ function startDraw(pointer=null,x=0,y=0,kind='pad',source='pointer'){
 }
 
 function moveDraw(x,y){
+ if(wantDraw?.source==='pointer'){wantDraw.x=x;wantDraw.y=y;return}
  if(!gesture)return;
- slideGesture(gesture,x,y);aimX=gesture.aim;lastAim=null;updateAimDisplay();
+ if(gesture.kind==='pad'){
+  if(canDragAim()){
+   const delta=turnDelta(x-gesture.x,y-gesture.y,window.innerWidth,window.innerHeight,view.fov);
+   yaw+=delta.yaw*settings.sensitivity;
+   pitch=Math.max(-1.05,Math.min(1.05,pitch+delta.pitch*settings.sensitivity));
+  }
+  gesture.x=x;gesture.y=y;aimX=0;
+ }else{slideGesture(gesture,x,y);aimX=gesture.aim}
+ lastAim=null;updateAimDisplay();
  const f=drawFraction();dom.drawMeter.style.width=Math.round(f*100)+'%';
 }
 
@@ -747,27 +759,7 @@ function updateBowLayout(fraction,reloadBob=0){
 
 function fallbackBowLayout(w,h,f){const size=Math.min(h,w*1.42),x=(w-size)/2-(w-size)*.15+(w<h?w*.12:0)+aimX*w*.22,y=h-size+recoil*h*.08;return {size,x,y,angle:-aimX*.26}}
 
-function updateStringHandle(ready){
- const show=ready&&trackingReady&&!run.reloading&&run.ammo>0&&!paused&&!ended&&!isPointerLocked()&&!isCompactTouch();
- dom.drawHandle.hidden=!show;if(!show)return;
- let x,y;
- if(canvasFallback){
-  const w=window.innerWidth,h=window.innerHeight,l=fallbackBowLayout(w,h,visualDraw);
-  const px=(.305-.18*visualDraw)*l.size-.5*l.size,py=(.735+.028*visualDraw)*l.size-.5*l.size;
-  const c=Math.cos(l.angle),s=Math.sin(l.angle);
-  x=l.x+l.size*.5+c*px-s*py;y=l.y+l.size*.5+s*px+c*py;
- }else{
-  const nock=blaster.localToWorld(bowNock(bow.lastPower));
-  const p=nock.project(view);
-  x=(p.x+1)*window.innerWidth*.5;y=(1-p.y)*window.innerHeight*.5;
- }
- x=Math.max(35,Math.min(window.innerWidth-35,x));
- y=Math.max(window.innerHeight*.51,Math.min(window.innerHeight-146,y));
- dom.drawHandle.style.left=x+'px';dom.drawHandle.style.top=y+'px';
- dom.drawHandle.classList.toggle('charged',drawFraction()>=.98);
- const label=dom.drawHandle.querySelector('b'),value=heldFire?(drawFraction()>=.98?'RELEASE':'PULL DOWN'):'STRING';
- if(label.textContent!==value)label.textContent=value;
-}
+function updateStringHandle(){dom.drawHandle.hidden=true}
 
 const FORWARD=new T.Vector3(0,0,-1);
 function poseBowCharge(fraction,target=null,ready=true){
@@ -1110,7 +1102,7 @@ function releaseDraw(){
  if(!heldFire)return;
  const f=drawFraction(),decision=releaseDecision(f),offset=aimX;
  clearDrawUI();
- if(!decision.shoot){dom.drawText.textContent=isCompactTouch()?'HOLD LONGER TO SHOOT':'PULL FARTHER';return}
+ if(!decision.shoot){dom.drawText.textContent='HOLD A MOMENT, THEN RELEASE';return}
  pendingShot={fraction:f,power:decision.power,aim:offset};
 }
 
@@ -1271,7 +1263,7 @@ function reload(){
 }
 
 function clearDrawUI(){
- heldFire=false;heldPointer=null;gesture=null;activeTouchId=null;drawSource=null;xrNativeSource=null;
+ heldFire=false;heldPointer=null;gesture=null;drawSource=null;xrNativeSource=null;
  aimX=0;updateAimDisplay();updateCrosshairCharge(0);drawCue=false;
  sfx.stopAstraDraw();
  if(dom.mantraBanner)dom.mantraBanner.hidden=true;
@@ -1279,10 +1271,11 @@ function clearDrawUI(){
  dom.drawHandle.classList.remove('drawing','charged');
  dom.fire.classList.remove('drawing','charged');
  dom.cancelDraw.hidden=true;dom.fireLabel.textContent='DRAW';
- dom.drawMeter.style.width='0%';dom.drawText.textContent=isCompactTouch()?'HOLD DRAW · RELEASE':'GRAB STRING · PULL DOWN';
+ dom.drawMeter.style.width='0%';dom.drawText.textContent=bowHint();
 }
 
 function stopHeldFire(){
+ bowInput?.reset();
  clearDrawUI();
  setDhyana(false);
  wantDraw=null;
@@ -1598,9 +1591,9 @@ function tick(now,frame=null){
  updateCrosshairCharge(heldFire?fraction:0);
  const state=nextChargeState({held:heldFire,ammo:run.ammo,reloading:run.reloading,ready:readyToNock,tracking:trackingReady,cooldown:!readyToNock});
  if(chargePercent!==lastDrawPct){lastDrawPct=chargePercent;dom.drawMeter.style.width=chargePercent+'%'}
- const drawText=state==='drawing'?(chargePercent>=99?'FULL DRAW · AIM & RELEASE':chargePercent+'% DRAWN'):state==='nocking'?'NOCKING ARROW':state==='reloading'?'REFILLING ARROWS':state==='empty'?'REFILL TO SHOOT':isPointerLocked()?'HOLD LEFT-CLICK TO DRAW':(isCompactTouch()?'HOLD DRAW · RELEASE':'GRAB STRING · PULL DOWN');
+ const drawText=state==='drawing'?(chargePercent>=99?'READY · RELEASE TO SHOOT':chargePercent+'% · KEEP HOLDING'):state==='nocking'?'READYING NEXT ARROW':state==='reloading'?'REFILLING · HOLD TO READY NEXT SHOT':state==='empty'?'TAP REFILL':isPointerLocked()?'HOLD LEFT-CLICK · AIM · RELEASE':bowHint();
  if(dom.drawText.textContent!==drawText)dom.drawText.textContent=drawText;
- const fireLabel=state==='drawing'?'RELEASE':state==='nocking'?'NOCKING':'DRAW';
+ const fireLabel=state==='drawing'?(chargePercent>=99?'RELEASE':'HOLD'):state==='reloading'?'REFILLING':state==='nocking'?'WAIT':'DRAW';
  if(dom.fireLabel.textContent!==fireLabel)dom.fireLabel.textContent=fireLabel;
  dom.fire.classList.toggle('charged',heldFire&&chargePercent>=99);
  dom.fire.classList.toggle('nocking',state==='nocking');
@@ -1925,7 +1918,7 @@ function beginRun(placed=false){
  dom.recenterBtn.hidden=mode==='xr';
  dom.fpsLockBtn.hidden=!(mode==='demo'&&isDesktopFine()&&dom.lookArea.requestPointerLock);
  dom.fpsLockBtn.classList.remove('active');
- dom.hint.textContent=isCompactTouch()?(mode==='demo'?'Drag to aim · Hold DRAW to shoot':'Turn phone to aim · Hold DRAW to shoot'):(mode==='demo'?'Click FPS AIM or drag to look · Right-Click / Space to draw':(mode==='camera'&&cameraTouchFallback?'Drag screen to aim · Right-Click, Space or Draw to shoot':'Pull string · turn phone or slide sideways · release'));
+ dom.hint.textContent=bowHint();
  closeModal(false);
  if(mode==='demo')sfx.startAmbience();else sfx.stopAmbience();
  spawnWave();
@@ -1992,7 +1985,7 @@ function showSettings(inGame=false){
 }
 
 function how(){
- openModal('help','How to play','<ol class="steps"><li><strong>Spatial AR / Motion Camera:</strong> Point at a clear floor to place the arena, then physically turn your phone to track the rakshas.</li><li><strong>Desktop FPS Aim (Recommended):</strong> Click <strong>FPS AIM</strong> in Training mode to aim freely with your mouse and <strong>hold Left-Click to draw &amp; release to shoot</strong> (Esc exits FPS Aim).</li><li><strong>Touch &amp; Classic Controls:</strong> Grab the glowing <strong>STRING</strong> grip, pull down, slide left/right to steer, and release — or hold <strong>DRAW</strong>, <strong>Right-Click</strong>, or <strong>Spacebar</strong>.</li><li><strong>Divya Astras (Keys 1–5 / Scroll / Tap):</strong> Channel Tapasya energy to invoke <strong>Agni Astra</strong> (fire blast + burn), <strong>Vayu Astra</strong> (piercing gale + knockback + shatters enemy bolts), <strong>Indra Vajra</strong> (chain lightning + stun), and <strong>Brahmastra</strong> (supreme solar nova)!</li><li><strong>Weak Points &amp; Parrying:</strong> Headshots deal critical damage and restore Tapasya; shoot incoming orange bolts mid-air for a <strong>+50 PARRY</strong> bonus!</li></ol><p>Stay aware of your surroundings in AR; only virtual rakshas are targets.</p>',[['Got it',()=>closeModal()]]);
+ openModal('help','How to play','<ol class="steps"><li><strong>Spatial AR / Motion Camera:</strong> Point at a clear floor to place the arena, then physically turn your phone to track the rakshas.</li><li><strong>Desktop FPS Aim (Recommended):</strong> Click <strong>FPS AIM</strong> in Training mode to aim freely with your mouse and <strong>hold Left-Click to draw &amp; release to shoot</strong> (Esc exits FPS Aim).</li><li><strong>Easy bow controls:</strong> Hold the play area or <strong>DRAW</strong> to draw automatically. In Training or camera touch mode, slide that same finger in any direction to aim. In motion camera / Spatial AR, turn your phone to aim. <strong>Lift your finger to shoot.</strong> No string pulling is needed. Use CANCEL DRAW to put the arrow away.</li><li><strong>Divya Astras (Keys 1–5 / Scroll / Tap):</strong> Channel Tapasya energy to invoke <strong>Agni Astra</strong> (fire blast + burn), <strong>Vayu Astra</strong> (piercing gale + knockback + shatters enemy bolts), <strong>Indra Vajra</strong> (chain lightning + stun), and <strong>Brahmastra</strong> (supreme solar nova)!</li><li><strong>Weak Points &amp; Parrying:</strong> Headshots deal critical damage and restore Tapasya; shoot incoming orange bolts mid-air for a <strong>+50 PARRY</strong> bonus!</li></ol><p>Stay aware of your surroundings in AR; only virtual rakshas are targets.</p>',[['Got it',()=>closeModal()]]);
 }
 
 dom.startXR.onclick=startSpatial;dom.startCamera.onclick=()=>start('camera');dom.startDemo.onclick=()=>start('demo');
@@ -2005,24 +1998,18 @@ document.addEventListener('pointerlockchange',()=>{
  const locked=isPointerLocked();
  dom.fpsLockBtn.classList.toggle('active',locked);
  dom.fpsLockBtn.textContent=locked?'FPS ON (ESC)':'FPS AIM';
- dom.hint.textContent=locked?'Move mouse to aim · Hold Left-Click to draw & shoot · Esc to exit':'Click FPS AIM or drag to look · Right-Click / Space to draw';
+ dom.hint.textContent=locked?'Move mouse to aim · Hold Left-Click to draw & shoot · Esc to exit':bowHint();
  if(locked)dom.quickGuide.hidden=true;
 });
 
-for(const control of [dom.fire,dom.drawZone,dom.drawHandle]){
- const kind=control===dom.drawHandle?'string':'pad';
- control.addEventListener('pointerdown',e=>{
-  if(control===dom.drawZone&&e.target?.closest?.('button'))return;
-  if(e.button!==0&&e.pointerType!=='touch')return;e.preventDefault();lastPointerAt=performance.now();
-  if(startDraw(e.pointerId,e.clientX,e.clientY,kind,'pointer')){try{control.setPointerCapture(e.pointerId)}catch{}}
- },{passive:false});
- control.addEventListener('touchstart',e=>{
-  e.preventDefault();
-  const t=e.changedTouches[0];if(!t)return;
-  if(heldFire){if(drawSource==='pointer'&&activeTouchId===null)activeTouchId=t.identifier;return}
-  lastPointerAt=performance.now();if(startDraw(t.identifier,t.clientX,t.clientY,kind,'touch'))activeTouchId=t.identifier;
- },{passive:false});
-}
+bowInput=bindBowInput({
+ targets:[dom.fire,dom.lookArea],eventTarget:window,pointerEvents:!!window.PointerEvent,
+ enabled:()=>running&&!paused&&!ended&&trackingReady&&!heldFire&&!isPointerLocked(),
+ start:(id,x,y)=>{lastPointerAt=performance.now();return startDraw(id,x,y,'pad','pointer')},
+ move:moveDraw,
+ release:()=>{if(wantDraw?.source==='pointer')wantDraw=null;releaseDraw()},
+ cancel:stopHeldFire
+});
 
 window.addEventListener('pointermove',e=>{
  if(isPointerLocked()&&manualAimAllowed(mode)&&running&&!paused&&!ended){
@@ -2037,23 +2024,14 @@ window.addEventListener('pointermove',e=>{
   pitch=Math.max(-1.05,Math.min(1.05,pitch+delta.pitch*settings.sensitivity));
   rightDrag.x=e.clientX;rightDrag.y=e.clientY;
  }
- if(drawSource==='pointer'&&e.pointerId===heldPointer){e.preventDefault();moveDraw(e.clientX,e.clientY)}
 },{passive:false});
 
 window.addEventListener('pointerup',e=>{
- if(drawSource==='pointer'&&e.pointerId===heldPointer){moveDraw(e.clientX,e.clientY);releaseDraw()}
  if(e.button===2){rightDrag=null;if(wantDraw?.source==='mouse-right')wantDraw=null;if(drawSource==='mouse-right')releaseDraw()}
  if(e.button===0){if(wantDraw?.source==='fps-left')wantDraw=null;if(drawSource==='fps-left')releaseDraw()}
 });
-window.addEventListener('pointercancel',e=>{if(drawSource==='pointer'&&e.pointerId===heldPointer){if(activeTouchId!==null){drawSource='touch';heldPointer=activeTouchId}else stopHeldFire()}});
-window.addEventListener('touchmove',e=>{
- if(!heldFire)return;
- if(drawSource==='touch'||drawSource==='pointer'){const t=[...e.changedTouches].find(t=>t.identifier===activeTouchId);if(t){e.preventDefault();moveDraw(t.clientX,t.clientY)}}
-},{passive:false});
-window.addEventListener('touchend',e=>{if(drawSource==='touch'||drawSource==='pointer'){const t=[...e.changedTouches].find(t=>t.identifier===activeTouchId);if(t){moveDraw(t.clientX,t.clientY);releaseDraw()}}});
-window.addEventListener('touchcancel',e=>{if([...e.changedTouches].some(t=>t.identifier===activeTouchId))stopHeldFire()});
 
-dom.fire.onclick=e=>{if(e.detail===0&&!heldFire&&running&&!paused&&!ended)toast('Hold the draw button, Right-Click, or Space, then release')};
+dom.fire.onclick=e=>{if(e.detail===0&&!heldFire&&running&&!paused&&!ended)toast('Hold DRAW or Space, aim, then release to shoot')};
 dom.cancelDraw.onclick=()=>{stopHeldFire();visualDraw=0;toast('Draw cancelled')};
 dom.recenterBtn.onclick=()=>{
  if(mode==='camera'&&!cameraTouchFallback&&orientation){orientationBase=headingCalibration(orientation);view.quaternion.copy(alignedQuaternion(orientationBase,orientation));lastAim=null;toast('View recentered')}
@@ -2063,23 +2041,10 @@ dom.reload.onclick=reload;dom.pauseBtn.onclick=pause;dom.closeModal.onclick=()=>
 
 dom.lookArea.addEventListener('contextmenu',e=>{if(running&&manualAimAllowed(mode))e.preventDefault()});
 dom.lookArea.addEventListener('pointerdown',e=>{
- const canManual=manualAimAllowed(mode)||(mode==='camera'&&cameraTouchFallback);
- if(!canManual||paused||ended||!running)return;
+ if(!canDragAim()||paused||ended||!running)return;
  if(isPointerLocked()&&e.button===0){e.preventDefault();startDraw(null,0,0,'pad','fps-left');return}
  if(e.button===2){e.preventDefault();rightDrag={x:e.clientX,y:e.clientY};startDraw(null,e.clientX,e.clientY,'pad','mouse-right');return}
- if(e.button!==0&&e.pointerType!=='touch')return;
- drag={x:e.clientX,y:e.clientY,id:e.pointerId};
- try{dom.lookArea.setPointerCapture(e.pointerId)}catch{}
 });
-dom.lookArea.addEventListener('pointermove',e=>{
- const canManual=manualAimAllowed(mode)||(mode==='camera'&&cameraTouchFallback);
- if(isPointerLocked()||!canManual||!drag||e.pointerId!==drag.id)return;
- const delta=turnDelta(e.clientX-drag.x,e.clientY-drag.y,window.innerWidth,window.innerHeight,view.fov);
- yaw+=delta.yaw*settings.sensitivity;
- pitch=Math.max(-1.05,Math.min(1.05,pitch+delta.pitch*settings.sensitivity));
- drag.x=e.clientX;drag.y=e.clientY;
-});
-for(const type of ['pointerup','pointercancel','lostpointercapture'])dom.lookArea.addEventListener(type,()=>drag=null);
 
 window.addEventListener('keydown',e=>{
  if(!running||ended)return;
@@ -2111,7 +2076,7 @@ window.addEventListener('keydown',e=>{
 window.addEventListener('keyup',e=>{
  keysHeld.delete(e.code);
  if(e.code==='ShiftLeft'||e.code==='ShiftRight')setDhyana(false);
- if(e.code==='Space'||e.code==='Enter'){if(wantDraw?.source==='keyboard')wantDraw=null;if(heldPointer===null&&heldFire){e.preventDefault();releaseDraw()}}
+ if(e.code==='Space'||e.code==='Enter'){if(wantDraw?.source==='keyboard')wantDraw=null;if(drawSource==='keyboard'&&heldFire){e.preventDefault();releaseDraw()}}
 });
 
 window.addEventListener('blur',()=>{stopHeldFire();keysHeld.clear()});

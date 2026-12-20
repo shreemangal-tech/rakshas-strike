@@ -1,0 +1,51 @@
+<!doctype html><meta charset="utf-8"><title>Bow interaction verification</title>
+<style>body{background:#111;color:#eee;font:16px system-ui}iframe{width:390px;height:844px;border:1px solid #aaa}#result{white-space:pre-wrap;position:fixed;left:420px;top:20px}</style>
+<iframe src="../dist/"></iframe><pre id="result">Running bow interaction checks…</pre>
+<script type="module">
+const frame=document.querySelector('iframe'),out=document.querySelector('#result'),messages=[];
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const check=(condition,message)=>{if(!condition)throw Error(message);messages.push('PASS '+message);out.textContent=messages.join('\n')};
+try{
+ await new Promise(r=>frame.addEventListener('load',r));
+ const w=frame.contentWindow,d=frame.contentDocument,$=id=>d.getElementById(id);
+ const pointer=(target,type,id=1,x=320,y=710)=>target.dispatchEvent(new w.PointerEvent(type,{bubbles:true,cancelable:true,pointerId:id,pointerType:'touch',button:0,clientX:x,clientY:y}));
+ $('startDemo').click();await wait(1800);
+ check(!$('hud').hidden,'Training starts at 390px');
+ for(const width of [320,360,390,768,1024]){
+  frame.style.width=width+'px';await wait(100);
+  const visible=el=>w.getComputedStyle(el).display!=='none';
+  const top=[...d.querySelector('.hud-top').children].filter(visible);
+  check(top.every(el=>{const b=el.getBoundingClientRect();return b.left>=0&&b.right<=width+.5}),`Top controls fit ${width}px`);
+  const fire=$('fire').getBoundingClientRect(),astra=$('astraDock').getBoundingClientRect();
+  check(fire.left>=0&&fire.right<=width+.5&&!(fire.left<astra.right&&fire.right>astra.left&&fire.top<astra.bottom&&fire.bottom>astra.top),`Bow button and Astras do not overlap at ${width}px`);
+ }
+ frame.style.width='390px';await wait(100);
+ const ammo=()=>Number($('ammo').textContent);
+ const initial=ammo();
+ pointer($('fire'),'pointerdown');await wait(600);
+ check($('fire').classList.contains('charged'),'Holding DRAW reaches full power');
+ pointer(w,'pointermove',1,50,200);await wait(80);
+ check($('aim').style.left==='50%','Dragging keeps the crosshair centered');
+ pointer(w,'pointerup',1,50,200);await wait(180);
+ check(ammo()===initial-1,'Release fires exactly one arrow');
+ pointer(w,'pointerup',1,50,200);await wait(60);
+ check(ammo()===initial-1,'Duplicate release cannot fire again');
+ await wait(200);
+ pointer($('lookArea'),'pointerdown');await wait(500);pointer(w,'pointerup');await wait(180);
+ check(ammo()===initial-2,'Hold and release on the playfield fires');
+ await wait(200);
+ pointer($('fire'),'pointerdown');await wait(500);pointer(w,'pointercancel');await wait(100);
+ check(ammo()===initial-2&&!$('fire').classList.contains('drawing'),'Cancelled touch does not fire or stick');
+ $('reload').click();pointer($('fire'),'pointerdown');pointer(w,'pointerup');await wait(2700);
+ check(ammo()===8&&!$('fire').classList.contains('drawing'),'Release during reload clears buffered draw');
+ pointer($('fire'),'pointerdown');await wait(500);pointer(w,'pointerup');await wait(300);
+ $('reload').click();pointer($('fire'),'pointerdown');await wait(3000);
+ check(!$('fire').disabled&&$('fire').classList.contains('drawing'),'Keeping DRAW held through reload starts the next draw');
+ pointer(w,'pointerup');await wait(200);
+ check(ammo()===7,'Buffered hold fires once when released after reload');
+ pointer($('fire'),'pointerdown');await wait(100);$('pauseBtn').click();await wait(100);pointer(w,'pointerup');
+ check(!$('fire').classList.contains('drawing'),'Pausing cancels a held bow');
+ check($('versionLabel').textContent.includes('V21'),'V21 version is visible');
+ out.textContent+='\nALL CHECKS PASSED';
+}catch(e){out.textContent+='\nFAIL '+e.stack}
+</script>

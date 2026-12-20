@@ -1164,9 +1164,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 /* V20 Mobile HUD Declutter & Ergonomic Hold-to-Draw Layout */
 @media (max-width: 768px), (hover: none) and (pointer: coarse) {
   /* Hide desktop-only / redundant overlays on touch & compact screens */
-  #quickGuide,
   .draw-handle,
-  .draw-panel,
   .bottom-left {
     display: none !important;
   }
@@ -1340,4 +1338,40 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   .hud-top .dhyana-btn { min-width: 44px; height: 32px; padding: 3px 5px; font-size: 8px; }
   .astra-dock { width: calc(100vw - 110px); }
   .fire { width: 78px; height: 78px; }
+}
+
+/* V21: the whole playfield uses one hold / aim / release gesture. */
+#lookArea { z-index: 0; cursor: crosshair; }
+#app.xr-active #lookArea, #app.motion-active #lookArea {
+  visibility: visible;
+  pointer-events: auto;
+  cursor: crosshair;
+}
+#drawZone, .draw-handle { display: none !important; }
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  #fpsLockBtn { display: none !important; }
+  .draw-panel {
+    position: absolute;
+    bottom: 190px;
+    right: 0;
+    width: min(300px, calc(100vw - 16px));
+    min-width: 0;
+    padding: 7px 10px;
+    font-size: 10px;
+    letter-spacing: 0.04em;
+  }
+  .quick-guide { top: 80px; max-width: calc(100vw - 24px); font-size: 11px; }
+  .fire { width: 96px; height: 96px; }
+  .astra-dock { width: calc(100vw - 132px); }
+  .cancel-draw { min-height: 36px; }
+}
+@media (max-width: 360px) {
+  .health-panel { min-width: 52px; }
+  .health-panel .hud-label { font-size: 0; }
+  .health-panel .hud-label strong { float: none; }
+  .health-panel .hud-label strong::before { content: '♥ '; color: #f5b57b; }
+  .wave-panel { min-width: 0; width: 60px; }
+  .wave-panel > span { overflow: hidden; text-overflow: ellipsis; }
+  .score-panel { min-width: 40px; padding: 5px; }
+  .hud-top .dhyana-btn { min-width: 44px; max-width: 52px; font-size: 7px; padding: 3px; }
 }

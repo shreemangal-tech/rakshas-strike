@@ -1,3 +1,11 @@
+## V21 — Easier bow controls
+
+- Hold the play area or DRAW to charge automatically, drag the same finger in both directions to aim in Training / camera touch fallback, and release to shoot. In motion camera / Spatial AR, aim by turning the phone while holding. The crosshair stays centered.
+- Removed the moving string grip and invisible bottom draw zone. Added visible hold / ready / release feedback, a larger mobile DRAW button, and controls that fit widths from 320px upward.
+- A single input owner prevents extra fingers, compatibility touch events, lost capture, pause, or a released reload buffer from leaving the bow stuck. Holding through reload readies the next shot; releasing during reload cancels it.
+- Validation: 89 Node tests and 22 browser assertions covering draw, aim, release, reload, cancel, pause, version, and layout widths 320 / 360 / 390 / 768 / 1024. Real-device camera, sensors and WebXR still need hardware testing.
+- To repeat browser checks, serve the repository root with a static HTTP server and open `/tests/browser-bow.html`. It loads the real game from `/dist/` and reports pass/fail. Production hosting still serves only `dist/`.
+
 ## V18 (Spatial AR & Motion Camera Bug-Fix Overhaul)
 - **Motion Camera Never Crashes or Freezes**: Fast 1.4s gyroscope probe automatically enables smooth touch/mouse drag aiming (`motion-drag-fallback`) on devices without motion sensors or over HTTP, removes the 15-second still-phone freeze, waits for `loadedmetadata` for accurate `cameraFov` alignment, and falls back to any available camera if rear camera is absent.
 - **Spatial AR Bow Framing, Placement & Shadows Fixed**: Derived bow projection height directly from WebXR's `projectionMatrix.elements[5]` so the 3D bow and string grip never clip, unlocked `Use estimated floor instead` after 2s so users are never trapped on slow surface scans, anchored `keyLight` and its target to `arenaOrigin` so shadows always land on `arShadowFloor`, and reset alpha clear color cleanly.
