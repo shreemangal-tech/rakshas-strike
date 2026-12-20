@@ -1,3 +1,10 @@
+## V22 — Clean gameplay HUD
+
+- Removed persistent instructions, hit descriptions, combo text, spell names, invocation messages and redundant banners from combat. Health, wave, score and ammo remain compact numbers with icons; charge and energy use rings/bars. Recovery notices still explain interrupted tracking.
+- Touch controls are at least 44px. The Astra selector sits along the left edge in portrait and along the bottom in landscape; bow, refill and cancel remain within reach. Accessible labels and menu help explain the icons.
+- Successful Astra switches, cancellation and recentering no longer produce toast messages. Damage feedback is numeric and capped at three simultaneous popups. Wave transitions use a small badge for less than a second.
+- Validation: 89 automated tests and 36 browser checks, including seven portrait/landscape sizes, uncluttered draw feedback, accessible touch sizes, reload and cancellation. Visual reviews covered 390×844 portrait and 568×320 landscape. Real-device camera and WebXR validation remains outstanding.
+
 ## V21 — Easier bow controls
 
 - Hold the play area or DRAW to charge automatically, drag the same finger in both directions to aim in Training / camera touch fallback, and release to shoot. In motion camera / Spatial AR, aim by turning the phone while holding. The crosshair stays centered.

@@ -1375,3 +1375,113 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   .score-panel { min-width: 40px; padding: 5px; }
   .hud-top .dhyana-btn { min-width: 44px; max-width: 52px; font-size: 7px; padding: 3px; }
 }
+
+/* V22: quiet combat HUD. Detailed explanations live in the help menu. */
+#hud .bottom-left, #hud .draw-panel, #hud #quickGuide, #hud #mantraBanner,
+#hud #aimZone, #hud #impactText, #hud #combo, #hud #remaining,
+#hud #threatLeft, #hud #threatRight, #hud #reloadState, #hud #bossHpText,
+#hud .astra-active-name, #hud .tapasya-label, #hud .tapasya-val,
+#hud .astra-btn b, #hud .astra-btn kbd, #hud .fire b, #hud .reload small,
+#hud #bannerSub { display: none !important; }
+
+#hud .hud-top {
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  gap: 8px;
+  align-items: center;
+}
+#hud .health-panel, #hud .wave-panel, #hud .score-panel {
+  height: 44px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid rgba(238, 210, 170, .14);
+  border-radius: 12px;
+  background: rgba(16, 15, 18, .55);
+  box-shadow: none;
+}
+#hud .health-panel { flex: 0 1 110px; width: 110px; max-width: 110px; }
+#hud .hud-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; letter-spacing: 0; }
+#hud .hud-label strong { float: none; margin: 0; font-size: 13px; }
+#hud .health-panel .hud-label strong::before { content: none; }
+#hud .health-panel .stat-symbol { color: #f4a48c; }
+#hud .meter { height: 3px; margin-top: 5px; }
+#hud .wave-panel { width: 54px; display: grid; place-items: center; }
+#hud .score-panel { display: flex; align-items: center; gap: 7px; margin-left: 0; }
+#hud .score-panel > strong { font-size: 16px; }
+#hud .stat-symbol { color: #e4c290; font-size: 14px; }
+#hud .hud-top .glass {
+  width: 44px; min-width: 44px; max-width: 44px; height: 44px;
+  padding: 8px; font-size: 22px; border-radius: 12px; align-self: center;
+  border: 1px solid rgba(238, 210, 170, .18); background: rgba(16, 15, 18, .55);
+}
+#hud .hud-top .dhyana-btn { margin-left: auto; gap: 3px; line-height: 1; }
+#hud .dhyana-btn span { font-size: 23px; }
+#hud .dhyana-track { height: 2px; }
+#hud .dhyana-btn.active { border-color: #8bd6ff; background: rgba(38, 111, 153, .6); }
+
+#hud .hud-bottom {
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right));
+  justify-content: flex-end; pointer-events: none;
+}
+#hud .archery-controls { position: relative; gap: 0; pointer-events: none; }
+#hud .bottom-right {
+  display: grid; grid-template-columns: auto 44px;
+  grid-template-areas: 'ammo reload' 'fire fire'; gap: 8px;
+  align-items: center; justify-items: end; pointer-events: none;
+}
+#hud .ammo-panel { grid-area: ammo; min-width: 0; padding: 5px 0; background: none; border: 0; box-shadow: none; position: relative; }
+#hud .ammo-panel strong { font-size: 20px; }
+#hud .ammo-panel span { font-size: 11px; opacity: .65; }
+#hud .ammo-panel .reload-track { display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; margin: 0; }
+#hud .reload { grid-area: reload; width: 44px; height: 44px; font-size: 23px; border-width: 1px; pointer-events: auto; }
+#hud .fire { grid-area: fire; width: 88px; height: 88px; gap: 0; pointer-events: auto; border-width: 1.5px; background: rgba(25, 22, 19, .65); }
+#hud .fire .bow-icon { width: 38px; height: 38px; }
+#hud .fire.charged { border-color: #ffe0a0; box-shadow: 0 0 20px rgba(255, 201, 106, .3); }
+#hud .cancel-draw { position: absolute; right: 112px; bottom: 0; width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; font-size: 25px; letter-spacing: 0; }
+
+#hud .astra-dock { top: auto; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); width: 272px; max-width: none; gap: 6px; }
+#hud .tapasya-row { padding: 0 6px; height: 4px; border: 0; background: none; box-shadow: none; }
+#hud .tapasya-track { min-width: 0; width: 100%; height: 3px; }
+#hud .astra-bar { width: 100%; gap: 4px; padding: 4px; border-color: rgba(238, 210, 170, .14); border-radius: 14px; background: rgba(16, 15, 18, .55); box-shadow: none; }
+#hud .astra-btn { width: 48px; height: 48px; min-width: 44px; flex: 1 1 0; padding: 4px 2px; gap: 2px; border: 1px solid transparent; border-radius: 10px; background: none; }
+#hud .astra-btn .a-icon { font-size: 22px; }
+#hud .astra-btn small { font-size: 8px; opacity: .6; }
+#hud .astra-btn.active { border-color: var(--btn-color, #f0be74); background: rgba(255, 215, 150, .1); transform: none; box-shadow: none; }
+#hud .astra-btn.locked { opacity: .4; }
+#hud .boss-bar { top: max(68px, calc(env(safe-area-inset-top) + 56px)); padding: 6px 10px; box-shadow: none; }
+#hud .boss-title { font-size: 9px; letter-spacing: .12em; }
+#hud .boss-track { height: 4px; }
+#hud .banner { top: max(68px, calc(env(safe-area-inset-top) + 56px)); padding: 6px 12px; border: 1px solid rgba(238, 210, 170, .18); border-radius: 99px; background: rgba(16, 15, 18, .6); box-shadow: none; }
+#hud .banner strong { font-size: 12px; font-weight: 600; letter-spacing: .04em; }
+#hud .attack-notice { top: calc(50% - 60px); left: 50%; padding: 0; width: 28px; height: 28px; font-size: 28px; line-height: 1; text-align: center; background: none; border: 0; box-shadow: none; color: #ffae7e; }
+#hud .target-cue { top: 50%; padding: 0; width: 32px; height: 40px; display: grid; place-items: center; font-size: 28px; border: 0; background: rgba(16, 15, 18, .35); border-radius: 99px; }
+#hud .target-cue[data-direction='left'] { left: max(12px, env(safe-area-inset-left)); transform: translateY(-50%); }
+#hud .target-cue[data-direction='right'] { left: auto; right: max(12px, env(safe-area-inset-right)); transform: translateY(-50%); }
+#hud .target-cue[data-direction='up'] { top: 120px; transform: translateX(-50%); }
+#hud .target-cue[data-direction='down'] { top: auto; bottom: 170px; transform: translateX(-50%); }
+#hud .float-dmg { font-size: 14px; letter-spacing: 0; text-shadow: 0 1px 5px #000; }
+#hud .float-dmg.crit { font-size: 17px; }
+
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  #hud .hud-top { display: grid; grid-template-columns: minmax(0, 1fr) 52px auto 44px; gap: 6px; }
+  #hud .health-panel { width: auto; max-width: 110px; padding: 7px 9px; }
+  #hud .wave-panel { width: auto; padding: 7px; }
+  #hud .score-panel { padding: 7px; }
+  #hud .hud-top .dhyana-btn { position: absolute; top: 52px; right: 52px; margin: 0; }
+  #hud .hud-top .recenter { position: absolute; top: 52px; right: 0; }
+  #hud .hud-top #pauseBtn { grid-column: 4; }
+  #hud .boss-bar { top: max(118px, calc(env(safe-area-inset-top) + 106px)); width: min(320px, calc(100vw - 24px)); }
+  #hud .banner { left: 0; top: 58px; transform: none; }
+  #hud .astra-dock { left: 12px; transform: none; }
+}
+@media (max-width: 768px) and (orientation: portrait), (hover: none) and (pointer: coarse) and (orientation: portrait) {
+  #hud .astra-dock { width: 52px; }
+  #hud .astra-bar { flex-direction: column; gap: 4px; }
+  #hud .astra-btn { flex: 0 0 44px; width: 44px; height: 44px; min-width: 44px; }
+  #hud .astra-btn .a-icon { font-size: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #hud .float-dmg { animation: none; }
+}

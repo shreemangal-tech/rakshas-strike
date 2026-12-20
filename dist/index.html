@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#110e0b">
-  <meta name="description" content="Reality Strike V21 — Hold, aim and release. AR & 3D fantasy archery survival against virtual rakshas.">
+  <meta name="description" content="Reality Strike V22 — Immersive AR & 3D fantasy archery survival against virtual rakshas.">
   <title>Reality Strike — Rakshas Hunt</title>
-  <link rel="stylesheet" href="./style.css?v=21">
+  <link rel="stylesheet" href="./style.css?v=22">
   <link rel="manifest" href="./manifest.webmanifest">
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div class="home-note"><span>●</span> Solo survival · Virtual monsters only · Camera stays on device</div>
     </div>
     <footer class="home-footer">
-      <span>PERSONAL BEST <strong id="homeBest">0</strong> <span id="versionLabel" class="version-label">V21 · EASY BOW</span></span>
+      <span>PERSONAL BEST <strong id="homeBest">0</strong> <span id="versionLabel" class="version-label">V22 · CLEAN HUD</span></span>
       <button class="text-btn" id="howTo">How to play</button>
     </footer>
   </section>
@@ -67,23 +67,23 @@
 
   <section id="hud" hidden aria-label="Game interface">
     <header class="hud-top">
-      <div class="health-panel">
-        <div class="hud-label">HEALTH <strong id="healthText">100</strong></div>
+      <div class="health-panel" aria-label="Health" title="Health">
+        <div class="hud-label"><span class="stat-symbol" aria-hidden="true">♥</span><strong id="healthText">100</strong></div>
         <div class="meter"><div id="healthBar"></div></div>
       </div>
-      <div class="wave-panel">
-        <div class="hud-label">WAVE <strong id="wave">1</strong></div>
+      <div class="wave-panel" aria-label="Wave" title="Wave">
+        <div class="hud-label"><span class="stat-symbol" aria-hidden="true">◈</span><strong id="wave">1</strong></div>
         <span id="remaining">0 rakshas left</span>
       </div>
-      <div class="score-panel">
-        <div class="hud-label">SCORE</div>
+      <div class="score-panel" aria-label="Score" title="Score">
+        <div class="hud-label"><span class="stat-symbol" aria-hidden="true">✦</span></div>
         <strong id="score">0000</strong>
       </div>
       <button id="dhyanaBtn" class="dhyana-btn glass" aria-label="Toggle Dhyana Slow-Motion" title="Hold Shift / F or tap to slow time (Dhyana Focus)">
-        <span>👁 DHYANA</span>
+        <span aria-hidden="true">◴</span>
         <div class="dhyana-track"><div id="dhyanaFill" class="dhyana-fill"></div></div>
       </button>
-      <button id="fpsLockBtn" class="fps-btn glass" aria-label="Toggle Mouse FPS Aim" title="Click for FPS Mouse Aim (Left-Click to draw &amp; shoot)" hidden>FPS AIM</button>
+      <button id="fpsLockBtn" class="fps-btn glass" aria-label="Toggle Mouse FPS Aim" title="Mouse aim" hidden>⌖</button>
       <button id="recenterBtn" class="icon-button glass recenter" aria-label="Recenter view" title="Recenter view">◎</button>
       <button id="pauseBtn" class="icon-button glass" aria-label="Pause" title="Pause">Ⅱ</button>
     </header>
@@ -111,7 +111,7 @@
 
     <div id="floatingLayer" class="floating-layer" aria-hidden="true"></div>
     <div id="targetCue" class="target-cue" hidden></div>
-    <div id="attackNotice" class="attack-notice" hidden>RAKSHAS STRIKE INCOMING · SHOOT ARROW/SPEAR TO PARRY</div>
+    <div id="attackNotice" class="attack-notice" aria-label="Incoming attack" title="Incoming attack" hidden>△</div>
     <div id="combo" class="combo" hidden></div>
     <div id="trackingNotice" class="tracking-notice" hidden>Tracking paused · move phone slowly</div>
     <div id="impactText" class="impact-text" hidden></div>
@@ -137,7 +137,7 @@
       </div>
       <div id="astraBar" class="astra-bar">
         <button class="astra-btn active" data-astra="steel" title="1 · Loha Baan (0 Tapasya) — Precision steel arrow">
-          <kbd>1</kbd><span class="a-icon">➳</span><b>STEEL</b><small>FREE</small>
+          <kbd>1</kbd><span class="a-icon">➳</span><b>STEEL</b><small>0</small>
         </button>
         <button class="astra-btn" data-astra="agni" title="2 · Agni Astra (20 Tapasya) — Fiery AoE blast + burn">
           <kbd>2</kbd><span class="a-icon">🔥</span><b>AGNI</b><small>20</small>
@@ -160,7 +160,7 @@
         <div class="hint" id="hint">Drag to aim · Hold Right-Click or Space to draw</div>
       </div>
       <div class="archery-controls">
-        <button id="cancelDraw" class="cancel-draw" aria-label="Cancel draw" hidden>CANCEL DRAW</button>
+        <button id="cancelDraw" class="cancel-draw" aria-label="Cancel draw" title="Cancel draw" hidden>×</button>
         <div class="draw-panel">
           <div id="drawText">HOLD · DRAG TO AIM · RELEASE TO SHOOT</div>
           <div class="draw-track"><div id="drawMeter"></div></div>
@@ -173,7 +173,7 @@
           </div>
           <button id="reload" class="reload" aria-label="Refill arrows">↻<small>REFILL</small></button>
           <button id="fire" class="fire" aria-label="Hold to draw, drag to aim, release to shoot">
-            <span class="bow-icon">➳</span>
+            <svg class="bow-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4Q35 20 12 36M12 4L18 20 12 36M5 20H35M30 15L35 20 30 25"/></svg>
             <b id="fireLabel">DRAW</b>
           </button>
         </div>
@@ -202,6 +202,6 @@
   </div>
   <div id="toast" role="status" hidden></div>
 </main>
-<script type="module" src="./game.js?v=21"></script>
+<script type="module" src="./game.js?v=22"></script>
 </body>
 </html>

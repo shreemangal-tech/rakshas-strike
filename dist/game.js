@@ -417,7 +417,7 @@ function spawnWave(){
  }
  const boss=robots.some(r=>r.kind==='boss');
  banner(boss?'BOSS WAVE '+run.wave:'WAVE '+run.wave,boss?'Obsidian King approaches · Aim for the head':run.wave===1?'First Hunt · Draw & release to strike':'Defeat '+n+' rakshas',run.wave===1?2.1:2.2);
- dom.quickGuide.hidden=run.wave!==1;
+ dom.quickGuide.hidden=true;
  updateHud();
 }
 
@@ -467,20 +467,22 @@ function updateAstraHud(){
   const id=btn.dataset.astra,a=getAstra(id),ok=canInvokeAstra(astraEnergy,id);
   btn.classList.toggle('active',id===selectedAstra);
   btn.classList.toggle('locked',!ok);
+  btn.setAttribute('aria-label',a.name+' · '+(a.cost?a.cost+' energy':'free'));
+  btn.setAttribute('aria-pressed',String(id===selectedAstra));
+  btn.setAttribute('aria-disabled',String(!ok));
  }
 }
 
 function selectAstra(id,silent=false){
  const a=getAstra(id);
  if(!canInvokeAstra(astraEnergy,a.id)){
-  if(!silent)toast(a.name+' needs '+a.cost+' Tapasya (you have '+Math.floor(astraEnergy)+')');
+  if(!silent)toast('Low energy');
   return false;
  }
  selectedAstra=a.id;
  if(!silent){
   sound('astra_select');
   vibrate(8);
-  toast(a.icon+' '+a.name+' invoked — '+a.desc);
  }
  updateAstraHud();
  return true;
@@ -494,20 +496,29 @@ function cycleAstra(step){
  }
 }
 
-function banner(title,sub,seconds=1.8){dom.bannerTitle.textContent=title;dom.bannerSub.textContent=sub;dom.banner.hidden=false;bannerUntil=time+seconds}
+function banner(title,sub,seconds=1.8){
+ // Only brief wave transitions belong on the playfield. Combat rewards use score and sound.
+ const wave=title.match(/^(BOSS )?WAVE (\d+)( CLEARED)?$/);
+ if(!wave&&!title.startsWith('OBSIDIAN KING'))return;
+ if(wave?.[1])return; // The boss health bar already announces boss waves.
+ dom.bannerTitle.textContent=wave?(wave[3]?'✓ ':'')+(wave[1]?'Boss ':'Wave ')+wave[2]:'✓ Boss';
+ dom.bannerSub.textContent='';dom.banner.hidden=false;bannerUntil=time+Math.min(seconds,.85);
+}
 function toast(text){dom.toast.textContent=text;dom.toast.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>dom.toast.hidden=true,2200)}
 function saveBest(){if(run.score>best){best=run.score;try{localStorage.setItem('rs-archery-best',String(best))}catch{}dom.homeBest.textContent=best}}
 function vibrate(n){if(settings.vibration&&navigator.vibrate)navigator.vibrate(n)}
 function rayHit(x=aimX){return nearestVirtualHit(view,robots,true,new T.Vector2(x,0))}
 
 function spawnFloatingText(worldPos,text,cls=''){
+ const value=text.match(/[+−-]?\d+(?:\.\d+)?(?=\D*$)/)?.[0];
+ if(!value||dom.floatingLayer.childElementCount>=3)return;
  const camP=worldPos.clone().applyMatrix4(view.matrixWorldInverse);
  if(camP.z>=-.05)return;
  const v=worldPos.clone().project(view);
  if(Math.abs(v.x)>1.1||Math.abs(v.y)>1.1)return;
  const el=document.createElement('div');
  el.className='float-dmg'+(cls?' '+cls:'');
- el.textContent=text;
+ el.textContent=value;
  el.style.left=Math.min(88,Math.max(12,(v.x+1)*50))+'%';
  el.style.top=Math.min(84,Math.max(14,(1-v.y)*50))+'%';
  dom.floatingLayer.appendChild(el);
@@ -704,7 +715,7 @@ function startDraw(pointer=null,x=0,y=0,kind='pad',source='pointer'){
   if(dom.mantraBanner&&curAstra.invocation){
    dom.mantraBanner.textContent=curAstra.invocation;
    dom.mantraBanner.style.setProperty('--astra-color',curAstra.cssColor);
-   dom.mantraBanner.hidden=false;
+   dom.mantraBanner.hidden=true;
   }
   if(dom.astraVignette){
    dom.astraVignette.style.setProperty('--astra-glow',curAstra.cssColor+'55');
@@ -897,7 +908,6 @@ function chooseBoon(idx){
  dom.boonModal.hidden=true;
  paused=false;last=0;
  sound('boon_pick');
- toast(chosen.icon+' '+chosen.name+' blessed your bow!');
  run.wave++;
  nextWave=0;boonOpenAt=0;
  spawnWave();
@@ -1319,13 +1329,15 @@ async function requestMotion(){
 function setTrackingReady(ready){
  if(trackingReady===ready)return;
  trackingReady=ready;if(!ready){stopHeldFire();dom.drawHandle.hidden=true}
- dom.trackingNotice.hidden=ready||!running;dom.trackingNotice.textContent='Tracking paused · move phone slowly';
+ dom.trackingNotice.hidden=ready||!running;dom.trackingNotice.textContent='Tracking lost · move slowly';
  if(running)updateHud();
 }
 
 function updateTargetCue(){
  const cue=targetCue(view,robots.filter(r=>r.g.visible).map(r=>r.g.position.clone().add(new T.Vector3(0,.35,0))));
- dom.targetCue.textContent=cue;dom.targetCue.hidden=!cue;
+ dom.targetCue.textContent=({'TURN LEFT':'‹','TURN RIGHT':'›','LOOK UP':'↑','LOOK DOWN':'↓'})[cue]||'';
+ dom.targetCue.dataset.direction=cue.toLowerCase().split(' ').at(-1)||'';
+ dom.targetCue.setAttribute('aria-label',cue);dom.targetCue.hidden=!cue;
 }
 
 function updateThreats(){
@@ -1911,7 +1923,7 @@ function beginRun(placed=false){
  view.updateMatrixWorld(true);
  app.classList.toggle('motion-active',mode==='camera');
  app.classList.toggle('motion-drag-fallback',mode==='camera'&&cameraTouchFallback);
- if(mode==='camera'&&cameraTouchFallback)toast('Live camera active · drag to aim & hold Draw to shoot');
+ if(mode==='camera'&&cameraTouchFallback)toast('Touch aim enabled');
  dom.home.hidden=true;dom.hud.hidden=false;dom.trackingNotice.hidden=true;dom.targetCue.hidden=true;dom.attackNotice.hidden=true;dom.bossBar.hidden=true;
  dom.reloadProgress.style.width='0%';dom.hitmark.hidden=true;dom.impactText.hidden=true;dom.aimZone.hidden=true;dom.danger.style.opacity='0';
  dom.modeTag.textContent=mode==='xr'?'WORLD AR':mode==='camera'?'CAMERA AIM':'TRAINING'+(canvasFallback?' · LITE':'');
@@ -1997,7 +2009,7 @@ dom.fpsLockBtn.onclick=()=>{
 document.addEventListener('pointerlockchange',()=>{
  const locked=isPointerLocked();
  dom.fpsLockBtn.classList.toggle('active',locked);
- dom.fpsLockBtn.textContent=locked?'FPS ON (ESC)':'FPS AIM';
+ dom.fpsLockBtn.textContent='⌖';dom.fpsLockBtn.setAttribute('aria-pressed',String(locked));
  dom.hint.textContent=locked?'Move mouse to aim · Hold Left-Click to draw & shoot · Esc to exit':bowHint();
  if(locked)dom.quickGuide.hidden=true;
 });
@@ -2032,10 +2044,10 @@ window.addEventListener('pointerup',e=>{
 });
 
 dom.fire.onclick=e=>{if(e.detail===0&&!heldFire&&running&&!paused&&!ended)toast('Hold DRAW or Space, aim, then release to shoot')};
-dom.cancelDraw.onclick=()=>{stopHeldFire();visualDraw=0;toast('Draw cancelled')};
+dom.cancelDraw.onclick=()=>{stopHeldFire();visualDraw=0};
 dom.recenterBtn.onclick=()=>{
- if(mode==='camera'&&!cameraTouchFallback&&orientation){orientationBase=headingCalibration(orientation);view.quaternion.copy(alignedQuaternion(orientationBase,orientation));lastAim=null;toast('View recentered')}
- else{yaw=0;pitch=0;lastAim=null;toast('View recentered')}
+ if(mode==='camera'&&!cameraTouchFallback&&orientation){orientationBase=headingCalibration(orientation);view.quaternion.copy(alignedQuaternion(orientationBase,orientation));lastAim=null}
+ else{yaw=0;pitch=0;lastAim=null}
 };
 dom.reload.onclick=reload;dom.pauseBtn.onclick=pause;dom.closeModal.onclick=()=>{if(running&&!ended)resumeGame();else closeModal()};$('homeSettings').onclick=()=>showSettings();$('howTo').onclick=how;
 
