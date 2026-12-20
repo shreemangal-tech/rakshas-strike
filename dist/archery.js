@@ -200,6 +200,177 @@ export function makeChakraTexture(){
  return _chakraTex;
 }
 
+let _wakeTex=null;
+function makeWakeTexture(){
+ if(_wakeTex)return _wakeTex;
+ if(typeof document==='undefined')return null;
+ const c=document.createElement('canvas');c.width=64;c.height=256;
+ const ctx=c.getContext('2d');
+ if(!ctx)return null;
+ const vg=ctx.createLinearGradient(0,0,0,256);
+ vg.addColorStop(0,'rgba(255,255,255,0.95)');
+ vg.addColorStop(0.18,'rgba(255,255,255,0.72)');
+ vg.addColorStop(0.55,'rgba(255,255,255,0.28)');
+ vg.addColorStop(1,'rgba(255,255,255,0.0)');
+ ctx.fillStyle=vg;
+ ctx.fillRect(0,0,64,256);
+ ctx.globalCompositeOperation='destination-in';
+ const hg=ctx.createLinearGradient(0,0,64,0);
+ hg.addColorStop(0,'rgba(255,255,255,0)');
+ hg.addColorStop(0.32,'rgba(255,255,255,0.85)');
+ hg.addColorStop(0.5,'rgba(255,255,255,1)');
+ hg.addColorStop(0.68,'rgba(255,255,255,0.85)');
+ hg.addColorStop(1,'rgba(255,255,255,0)');
+ ctx.fillStyle=hg;
+ ctx.fillRect(0,0,64,256);
+ _wakeTex=new T.CanvasTexture(c);
+ _wakeTex.colorSpace=T.SRGBColorSpace;
+ return _wakeTex;
+}
+
+// V24: Crossed-fin volumetric aerodynamic slipstream trail oriented along local -Z forward (+Z wake).
+// Two orthogonal planes guarantee full visibility even when shooting straight away from the camera.
+export function buildArrowTrail(color=0xffd27a,isElem=false,power=1){
+ const g=new T.Group();
+ const wakeTex=makeWakeTexture();
+ const coreMat=new T.MeshBasicMaterial({
+  color:isElem?0xffffff:color,
+  transparent:true,
+  opacity:isElem?.92:(.55+power*.32),
+  depthWrite:false,
+  blending:T.AdditiveBlending
+ });
+ const finMat=new T.MeshBasicMaterial({
+  color,
+  map:wakeTex||null,
+  transparent:true,
+  opacity:isElem?.82:(.46+power*.30),
+  side:T.DoubleSide,
+  depthWrite:false,
+  blending:T.AdditiveBlending
+ });
+ const ringMat=new T.MeshBasicMaterial({
+  color:isElem?color:0xfff0c4,
+  transparent:true,
+  opacity:isElem?.80:(.42+power*.28),
+  side:T.DoubleSide,
+  depthWrite:false,
+  blending:T.AdditiveBlending
+ });
+ // Inner tapered streak along +Z (0 to +1)
+ const core=mesh(g,'CylinderGeometry',[isElem?.011:.006,isElem?.028:.014,1,6],coreMat,0,0,.5,1,1,1,Math.PI/2,0,0);
+ // Crossed aerodynamic slipstream ribbons (PlaneGeometry Y maps to +Z wake)
+ const finW=isElem?.15:(.075+power*.045);
+ const finA=mesh(g,'PlaneGeometry',[finW,1],finMat,0,0,.5,1,1,1,-Math.PI/2,0,0);
+ const finB=mesh(g,'PlaneGeometry',[finW,1],finMat,0,0,.5,1,1,1,-Math.PI/2,Math.PI/2,0);
+ // Crisp tail slipstream ring right behind fletching
+ const ring=mesh(g,'TorusGeometry',[isElem?.048:.030,isElem?.0065:.0042,6,18],ringMat,0,0,.08);
+ return {group:g,core,fins:[finA,finB],ring,mats:[coreMat,finMat,ringMat]};
+}
+
+// V24: Unmistakable forged 3D enemy projectiles matched to each Rakshas archetype.
+// Local -Z is forward nose tip; +Z is trailing shaft/wake so quaternion.setFromUnitVectors(FORWARD, dir) aligns cleanly.
+export function buildEnemyProjectile(kind='warrior'){
+ const isScout=kind==='scout',isGuard=kind==='guard',isBoss=kind==='boss';
+ const coreColor=isScout?0x68ff38:isGuard?0xb078ff:isBoss?0xff3410:0xff741c;
+ const ringColor=isScout?0xc8ff88:isGuard?0xe2c4ff:isBoss?0xffd654:0xffc864;
+ const g=new T.Group();
+ const spinGroup=new T.Group();
+ g.add(spinGroup);
+
+ const wakeTex=makeWakeTexture();
+ const shaftMat=new T.MeshStandardMaterial({
+  color:isScout?0x3a2316:0x1b1518,
+  roughness:.62,metalness:isScout?.15:.72,
+  emissive:coreColor,emissiveIntensity:.22
+ });
+ const metalMat=new T.MeshStandardMaterial({
+  color:isBoss?0x382018:0x4a4652,
+  roughness:.30,metalness:.88,
+  emissive:coreColor,emissiveIntensity:.55
+ });
+ const glowMat=new T.MeshBasicMaterial({color:coreColor,transparent:true,opacity:.98});
+ const trimMat=new T.MeshBasicMaterial({color:ringColor,transparent:true,opacity:.92,side:T.DoubleSide});
+ const wakeMat=new T.MeshBasicMaterial({
+  color:coreColor,map:wakeTex||null,transparent:true,opacity:.78,
+  side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending
+ });
+ const haloMat=new T.MeshBasicMaterial({
+  color:ringColor,transparent:true,opacity:.72,
+  side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending
+ });
+ const mats=[shaftMat,metalMat,glowMat,trimMat,wakeMat,haloMat];
+
+ let label='FIRE SPEAR',spinSpeed=9.5,wakeLen=1.05,wakeW=.20,haloR=.19;
+
+ if(isScout){
+  // SCOUT: Cursed Venom-Tipped Asura Arrow (long shaft, barbed emerald broadhead, 3 bold flared feather fletchings)
+  label='VENOM ARROW';spinSpeed=12;wakeLen=.95;wakeW=.15;haloR=.16;
+  mesh(spinGroup,'CylinderGeometry',[.014,.017,.96,8],shaftMat,0,0,.42,1,1,1,Math.PI/2);
+  // Barbed broadhead + glowing venom core
+  mesh(spinGroup,'ConeGeometry',[.062,.24,4],glowMat,0,0,-.08,1,1,1,-Math.PI/2);
+  mesh(spinGroup,'BoxGeometry',[.13,.014,.14],metalMat,0,0,-.01,1,1,1,0,0,0);
+  mesh(spinGroup,'CylinderGeometry',[.024,.024,.04,8],trimMat,0,0,.05,1,1,1,Math.PI/2);
+  // 3 oversized flared crimson/lime feather vanes so fletching reads even head-on
+  for(let i=0;i<3;i++){
+   const vane=new T.Group();vane.position.set(0,0,.78);vane.rotation.z=i*Math.PI*2/3;
+   mesh(vane,'BoxGeometry',[.010,.105,.22],trimMat,0,.058,0,1,1,1,.28,0,0);
+   spinGroup.add(vane);
+  }
+ }else if(isGuard||isBoss){
+  // GUARD / BOSS: Forged 3-Pronged Trishul War-Spear / Colossal Hellfire Maha-Trishul
+  const sc=isBoss?1.32:1.05;
+  label=isBoss?'HELLFIRE TRISHUL':'TRISHUL';
+  spinSpeed=isBoss?6.5:8.0;wakeLen=1.25*sc;wakeW=.26*sc;haloR=.23*sc;
+  // Heavy iron shaft + bronze yoke collar
+  mesh(spinGroup,'CylinderGeometry',[.020*sc,.024*sc,1.04*sc,8],shaftMat,0,0,.48*sc,1,1,1,Math.PI/2);
+  mesh(spinGroup,'TorusGeometry',[.044*sc,.012*sc,6,14],trimMat,0,0,.08*sc);
+  // Central tall spear blade
+  mesh(spinGroup,'ConeGeometry',[.048*sc,.34*sc,4],glowMat,0,0,-.15*sc,1,1,1,-Math.PI/2);
+  // Crossbar + twin curved outer trident prongs (unmistakable Trishul silhouette!)
+  mesh(spinGroup,'BoxGeometry',[.30*sc,.022*sc,.036*sc],metalMat,0,0,.05*sc);
+  for(const side of [-1,1]){
+   mesh(spinGroup,'CylinderGeometry',[.018*sc,.012*sc,.24*sc,6],metalMat,side*.14*sc,0,-.06*sc,1,1,1,Math.PI/2,0,side*.18);
+   mesh(spinGroup,'ConeGeometry',[.034*sc,.17*sc,4],glowMat,side*.155*sc,0,-.20*sc,1,1,1,-Math.PI/2,0,0);
+  }
+  if(isBoss){
+   // Blazing hellfire core orb at the trident yoke
+   mesh(spinGroup,'OctahedronGeometry',[.072*sc,1],trimMat,0,0,.02*sc);
+  }
+ }else{
+  // WARRIOR: Blazing Asura War-Javelin / Twin-Barbed Fire Spear
+  label='FIRE SPEAR';spinSpeed=10.5;wakeLen=1.10;wakeW=.22;haloR=.19;
+  mesh(spinGroup,'CylinderGeometry',[.018,.022,.98,8],shaftMat,0,0,.46,1,1,1,Math.PI/2);
+  // Blazing spearhead + twin swept war-blade wings
+  mesh(spinGroup,'ConeGeometry',[.064,.30,4],glowMat,0,0,-.11,1,1,1,-Math.PI/2);
+  mesh(spinGroup,'BoxGeometry',[.24,.018,.18],metalMat,0,0,.02,1,1,1,0,0,0);
+  mesh(spinGroup,'BoxGeometry',[.26,.008,.12],trimMat,0,0,-.01,1,1,1,0,0,0);
+  // Tail stabilizing fins
+  for(let i=0;i<2;i++){
+   mesh(spinGroup,'BoxGeometry',[.010,.11,.18],trimMat,0,0,.80,1,1,1,0,0,i*Math.PI/2);
+  }
+ }
+
+ // Crossed volumetric aerodynamic contrail wake behind the projectile (+Z)
+ const wake=new T.Group();
+ wake.position.set(0,0,.18);
+ mesh(wake,'PlaneGeometry',[wakeW,wakeLen],wakeMat,0,0,wakeLen*.5,1,1,1,-Math.PI/2,0,0);
+ mesh(wake,'PlaneGeometry',[wakeW,wakeLen],wakeMat,0,0,wakeLen*.5,1,1,1,-Math.PI/2,Math.PI/2,0);
+ g.add(wake);
+
+ // Clean pulsing parry reticle ring (stays upright around nose, never blurs the weapon silhouette)
+ const halo=new T.Group();
+ mesh(halo,'TorusGeometry',[haloR,.016,6,22],haloMat,0,0,-.02);
+ for(let i=0;i<4;i++){
+  const a=i*Math.PI/2;
+  mesh(halo,'BoxGeometry',[.016,.055,.012],haloMat,Math.cos(a)*(haloR+.035),Math.sin(a)*(haloR+.035),-.02,1,1,1,0,0,a+Math.PI/2);
+ }
+ g.add(halo);
+
+ g.userData.projectile={kind,label,coreColor,ringColor};
+ return {group:g,spinGroup,halo,wake,mats,coreColor,ringColor,spinSpeed,label,kind};
+}
+
 export function buildArrow(parent){
  const g=group(parent);
  // Root is broadhead tip, precisely ARROW_LENGTH from the nock.
@@ -409,7 +580,7 @@ export function updateBow(bow,power,ready,release=0){
   bow.lastFlex=bend;
  }
  const a=bow.string.geometry.attributes.position,tip1=flexPoint(new T.Vector3(.12,.65,.08),bend),tip2=flexPoint(new T.Vector3(.12,-.65,.08),bend),nock=bowNock(bend);
- if(!ready||bend===0)nock.z+=Math.sin(release*89)*release*.17;
+ if(!ready||bend===0){nock.z+=Math.sin(release*112)*release*.25;nock.x+=Math.sin(release*78)*release*.045}
  a.setXYZ(0,tip1.x,tip1.y,tip1.z);a.setXYZ(1,nock.x,nock.y,nock.z);a.setXYZ(2,tip2.x,tip2.y,tip2.z);a.needsUpdate=true;
  if(bow.cords){
   [tip1,tip2].forEach((tip,i)=>{

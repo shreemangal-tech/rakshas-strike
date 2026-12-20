@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {ARROW_LENGTH,DRAW_SECONDS,arrowPower,arrowSpeed,zoneDamage,ZONE_LABELS,dragFraction,bowNock,flexPoint,buildRakshas,buildBow,updateBow,buildArrow,styleArrowAstra,segmentHit,segmentHitsBolt,ballisticDirection,aimBow} from './archery.js?v=17';
+import {ARROW_LENGTH,DRAW_SECONDS,arrowPower,arrowSpeed,zoneDamage,ZONE_LABELS,dragFraction,bowNock,flexPoint,buildRakshas,buildBow,updateBow,buildArrow,buildArrowTrail,buildEnemyProjectile,styleArrowAstra,segmentHit,segmentHitsBolt,ballisticDirection,aimBow} from './archery.js?v=24';
 import {loadMonster,createMonster,poseMonster,tintMonster,dissolveHead,spriteFrame,chargeFraction,buildRakshasWeapon,poseDeath,groundDeath} from './monster3d.js?v=23';
 import {deviceQuaternion,headingCalibration,alignedQuaternion,headingFromQuaternion,worldRobotPose,manualAimAllowed,targetCue} from './tracking.js';
 import {SHOT_INTERVAL,RELOAD_SECONDS,waveLayout,robotHealth,updatePatrol,armAttack,resolveAttack,stepTime,nearestVirtualHit,shouldResumeCamera,adaptiveAim,cameraFov} from './gameplay.js?v=17';
@@ -616,34 +616,24 @@ function discardEnemyBolt(b){
  if(b.mats)for(const m of b.mats)m.dispose();
  else b.obj.material?.dispose();
 }
+function enemyBoltPoint(b,t,out){
+ out.copy(b.from).lerp(b.to,t);
+ out.y+=Math.sin(t*Math.PI)*(b.arc||.32);
+ return out;
+}
 function spawnEnemyProjectile(from,to,kind,amount,delay=0){
- const grp=new T.Group();
- const isArrow=kind==='scout',isGuard=kind==='guard',isBoss=kind==='boss';
- const coreCol=isArrow?0x68ff38:isGuard?0xa874ff:isBoss?0xff3810:0xff6818;
- const ringCol=isArrow?0xbaff78:isGuard?0xd8b8ff:isBoss?0xffd048:0xffbe52;
- const shaftMat=new T.MeshBasicMaterial({color:0x1c1412});
- const tipMat=new T.MeshBasicMaterial({color:coreCol,transparent:true,opacity:.98});
- const haloMat=new T.MeshBasicMaterial({color:ringCol,transparent:true,opacity:.85,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending});
+ const proj=buildEnemyProjectile(kind);
+ const grp=proj.group;
  const dir=to.clone().sub(from).normalize();
- if(isArrow){
-  // Cursed Rakshas Arrow (sleek dark shaft + glowing crimson/emerald broadhead + parry halo)
-  mesh(grp,'CylinderGeometry',[.012,.014,.72,6],shaftMat,0,0,.36,Math.PI/2,0,0);
-  mesh(grp,'ConeGeometry',[.052,.22,4],tipMat,0,0,-.06,-Math.PI/2,0,0);
-  mesh(grp,'TorusGeometry',[.14,.018,6,18],haloMat,0,0,0);
- }else{
-  // Flaming Asura Fire-Spear / Dark-Lightning Trident / Boss Hellfire Meteor
-  const sc=isBoss?1.35:1.0;
-  mesh(grp,'ConeGeometry',[.075*sc,.34*sc,5],tipMat,0,0,-.08,-Math.PI/2,0,0);
-  mesh(grp,'CylinderGeometry',[.018*sc,.022*sc,.65*sc,6],shaftMat,0,0,.34*sc,Math.PI/2,0,0);
-  mesh(grp,'TorusGeometry',[.18*sc,.022*sc,6,20],haloMat,0,0,0);
- }
  grp.position.copy(from);
  grp.quaternion.setFromUnitVectors(FORWARD,dir);
  scene.add(grp);
  const dist=from.distanceTo(to);
- // Readable 0.90s–1.40s flight time so gamers can visually track & shoot projectiles out of mid-air to PARRY!
- const duration=(isArrow?.88:isBoss?1.18:1.02)+Math.min(.42,dist*.045);
- enemyBolts.push({obj:grp,mats:[shaftMat,tipMat,haloMat],color:coreCol,from:from.clone(),to:to.clone(),start:time+delay,duration,amount,sparkAt:0,spin:0});
+ const isArrow=kind==='scout',isBoss=kind==='boss';
+ // Readable 0.95s–1.48s flight time with arched trajectory so weapon silhouette is clearly legible & parryable!
+ const duration=(isArrow?.92:isBoss?1.22:1.06)+Math.min(.44,dist*.048);
+ const arc=isArrow?.42:isBoss?.34:.32;
+ enemyBolts.push({obj:grp,proj,mats:proj.mats,color:proj.coreColor,from:from.clone(),to:to.clone(),arc,start:time+delay,duration,amount,sparkAt:0});
 }
 function sendEnemyBolt(r,amount){
  const from=r.weaponFlare?.getWorldPosition(new T.Vector3())||r.actor.joints.handR.getWorldPosition(new T.Vector3());
@@ -665,19 +655,27 @@ function sendEnemyBolt(r,amount){
  pulseCombatLight(from,burstCol,6.5);
 }
 
-function advanceEnemyBolts(){
+function advanceEnemyBolts(dt=.016){
  for(let i=enemyBolts.length-1;i>=0;i--){
   const b=enemyBolts[i];
   if(time<b.start){b.obj.visible=false;continue}
   b.obj.visible=true;
   const t=Math.min(1,(time-b.start)/b.duration);
-  b.obj.position.copy(b.from).lerp(b.to,t);
-  b.obj.position.y+=Math.sin(t*Math.PI)*.24;
-  b.obj.scale.setScalar(.85+.35*Math.sin(t*Math.PI));
-  b.obj.rotateZ(.22);
+  enemyBoltPoint(b,t,b.obj.position);
+  // Orient projectile nose along exact parabolic flight tangent so shaft, fletching & trident prongs read clearly!
+  const tNext=Math.min(1,t+.025);
+  enemyBoltPoint(b,tNext,_v1);
+  _v2.copy(_v1).sub(b.obj.position);
+  if(_v2.lengthSq()>1e-6){
+   _v2.normalize();
+   b.obj.quaternion.setFromUnitVectors(FORWARD,_v2);
+  }
+  if(b.proj?.spinGroup)b.proj.spinGroup.rotation.z+=dt*(b.proj.spinSpeed||9);
+  if(b.proj?.halo)b.proj.halo.scale.setScalar(.92+.18*Math.sin(time*18));
   if(time>b.sparkAt&&t<.92){
-   b.sparkAt=time+.035;
-   spawnPooledSpark(b.obj.position,b.color||0xffaa44,new T.Vector3((Math.random()-.5)*1.1,(Math.random()-.2)*1.1,(Math.random()-.5)*1.1),.24,.8,2.2);
+   b.sparkAt=time+.028;
+   _v3.copy(b.obj.position).addScaledVector(_v2,-.22);
+   spawnPooledSpark(_v3,b.color||0xffaa44,new T.Vector3((Math.random()-.5)*1.0,(Math.random()-.1)*1.0,(Math.random()-.5)*1.0),.26,.95,2.4);
   }
   if(t>=1){
    discardEnemyBolt(b);enemyBolts.splice(i,1);
@@ -763,7 +761,7 @@ function updateBowLayout(fraction,reloadBob=0){
  const swayY=Math.sin(time*2.7)*.0035*steadiness;
  const xBase=view.aspect<1?(.40-.12*fraction):(.30-.08*fraction);
  const yBase=.40-.14*fraction;
- blaster.position.set(-halfW*xBase+aimX*halfW*.16+swayX,-halfH*yBase-reloadBob+swayY,-depth+recoil*.14);
+ blaster.position.set(-halfW*xBase+aimX*halfW*.16+swayX,-halfH*yBase-reloadBob+swayY+recoil*.045,-depth+recoil*.20);
  blaster.rotation.z=-(.06+.14*fraction)+aimX*.08;
  blaster.scale.setScalar(Math.min(.82,halfH*.96));
 }
@@ -785,6 +783,7 @@ function poseBowCharge(fraction,target=null,ready=true){
   bow.astraLight.intensity=lit?(1.8+charge*3.8)*flick:0;
  }
  aimBow(bow,view,target?.point||rayHit().point,charge,GRAVITY,astra.speedMult);
+ if(recoil>.001&&!heldFire)bow.g.rotateX(recoil*.22);
 }
 
 function ensureBurnFx(r){
@@ -1089,16 +1088,29 @@ function fire(power=.24,targetPoint=null){
  const direction=targetPoint
   ? ballisticDirection(start,targetPoint,power,GRAVITY,astra.speedMult)
   : FORWARD.clone().applyQuaternion(bow.arrow.getWorldQuaternion(new T.Quaternion())).normalize();
- shotAt=time;drawReleaseAt=time;recoil=astra.id==='brahma'?.24:.16;visualDraw=0;
- shakePower=Math.max(shakePower,(.007+power*.006)+(astra.id==='brahma'?.022:astra.id!=='steel'?.008:0));
+ const isElem=astra.id!=='steel';
+ shotAt=time;drawReleaseAt=time;recoil=astra.id==='brahma'?.32:(.18+power*.10);visualDraw=0;
+ fovPunch=Math.max(fovPunch,astra.id==='brahma'?3.2:isElem?2.1:(1.15+power*1.15));
+ shakePower=Math.max(shakePower,(.009+power*.009)+(astra.id==='brahma'?.024:isElem?.010:0));
  sound(astra.id==='steel'?'shot':'shot_'+astra.id,power);
  vibrate([10,12,Math.round(10+power*12)]);
- const obj=buildArrow(scene);obj.position.copy(start);obj.scale.setScalar(blaster.scale.x);obj.quaternion.setFromUnitVectors(FORWARD,direction);
+ const obj=buildArrow(scene);obj.position.copy(start);obj.scale.setScalar(Math.max(1.06,blaster.scale.x*1.28));obj.quaternion.setFromUnitVectors(FORWARD,direction);
  styleArrowAstra(obj,astra,1,time);
- const isElem=astra.id!=='steel';
- const trailMat=new T.MeshBasicMaterial({color:isElem?astra.trailColor:(power>=.94?0xffd27a:0xe0bc8c),transparent:true,opacity:isElem?.88:(power>=.94?.72:.42),depthWrite:false,blending:isElem?T.AdditiveBlending:T.NormalBlending});
- const trail=new T.Mesh(geometry('CylinderGeometry',[isElem?.006:.002,isElem?.024:.011,1,6]),trailMat);
- trail.position.copy(start);scene.add(trail);
+ const trailCol=isElem?astra.trailColor:(power>=.94?0xffe08a:0xf4dcba);
+ const trail=buildArrowTrail(trailCol,isElem,power);
+ trail.group.position.copy(start);trail.group.quaternion.setFromUnitVectors(FORWARD,direction);scene.add(trail.group);
+ // Visceral bowstring release slipstream ring + forward wind-sparks off arrow rest
+ const snapRing=new T.Mesh(geometry('RingGeometry',[.032,.056,24]),new T.MeshBasicMaterial({color:isElem?astra.color:0xffe4a8,transparent:true,opacity:.85,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending}));
+ snapRing.position.copy(start).addScaledVector(direction,.14);
+ snapRing.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),direction);
+ scene.add(snapRing);
+ effects.push({obj:snapRing,sharedGeometry:true,life:.18,max:.18,shock:isElem?4.2:2.8,billboard:false});
+ const burstCount=isElem?10:Math.round(5+power*5);
+ for(let k=0;k<burstCount;k++){
+  const sv=direction.clone().multiplyScalar(4.5+Math.random()*5.5).add(new T.Vector3((Math.random()-.5)*2.0,(Math.random()-.4)*2.0,(Math.random()-.5)*2.0));
+  spawnPooledSpark(start,isElem?astra.color:0xffe4a8,sv,.18+Math.random()*.10,isElem?.95:.62,1.6);
+ }
+ pulseCombatLight(start,isElem?astra.color:0xffd27a,isElem?5.2:2.8);
  arrows.push({obj,trail,astra,velocity:direction.multiplyScalar(arrowSpeed(power)*astra.speedMult),life:2.4,power,spin:0,sparkAt:0,hitSet:new Set()});
  if(run.ammo===0&&settings.autoReload)reload();
  updateHud();
@@ -1183,7 +1195,12 @@ function anchorFeedback(){
  }
 }
 
-function discardArrow(a){scene.remove(a.obj);scene.remove(a.trail);a.trail.material.dispose()}
+function disposeArrowTrail(tr){
+ if(!tr)return;
+ if(tr.group){scene.remove(tr.group);for(const m of tr.mats)m.dispose()}
+ else{scene.remove(tr);tr.material?.dispose()}
+}
+function discardArrow(a){scene.remove(a.obj);disposeArrowTrail(a.trail)}
 
 function advanceArrows(dt){
  for(let i=arrows.length-1;i>=0;i--){
@@ -1218,33 +1235,36 @@ function advanceArrows(dt){
     a.obj.updateMatrixWorld(true);
     if(hit.object){
      hit.object.attach(a.obj);
-     embedded.push({obj:a.obj,robot:hit.robot,until:time+1.6});
+     embedded.push({obj:a.obj,robot:hit.robot,until:time+1.8,stuckAt:time,baseQuat:a.obj.quaternion.clone()});
      while(embedded.length>24)embedded.shift().obj.removeFromParent();
     }else a.obj.removeFromParent();
     impact(hit,a.power,astra);
-    scene.remove(a.trail);a.trail.material.dispose();arrows.splice(i,1);continue;
+    disposeArrowTrail(a.trail);arrows.splice(i,1);continue;
    }
   }
 
   a.obj.position.copy(end);
   a.velocity.y-=dt*GRAVITY;
   const dir=a.velocity.clone().normalize();
-  const len=Math.min(2.2,(isElem?.65:.34)+a.power*(isElem?1.45:1.15));
-  a.trail.position.copy(end).addScaledVector(dir,-len*.5);
-  a.trail.scale.set(1,len,1);
-  a.trail.quaternion.setFromUnitVectors(Y,dir);
-  a.spin=(a.spin||0)+dt*(isElem?22:14);
+  const len=Math.min(2.8,(isElem?.95:.58)+a.power*(isElem?1.65:1.35));
+  const trGroup=a.trail.group||a.trail;
+  trGroup.position.copy(end);
+  trGroup.scale.set(1,1,len);
+  trGroup.quaternion.setFromUnitVectors(FORWARD,dir);
+  a.spin=(a.spin||0)+dt*(isElem?24:16);
   const q=new T.Quaternion().setFromUnitVectors(FORWARD,dir);
   q.multiply(new T.Quaternion().setFromAxisAngle(FORWARD,a.spin));
   a.obj.quaternion.copy(q);
   if(isElem)styleArrowAstra(a.obj,astra,1,time);
 
-  if(isElem&&time>a.sparkAt){
-   a.sparkAt=time+.028;
-   if(!spawnPooledSpark(end,astra.color,new T.Vector3((Math.random()-.5)*1.4,(Math.random()-.2)*1.5,(Math.random()-.5)*1.4),.26,astra.id==='brahma'?1.35:.92,3.2)){
-    const pMesh=new T.Mesh(geometry('OctahedronGeometry',[astra.id==='brahma'?.044:.030,0]),new T.MeshBasicMaterial({color:astra.color,transparent:true,opacity:.9,blending:T.AdditiveBlending}));
+  if((isElem||a.power>=.65)&&time>a.sparkAt){
+   a.sparkAt=time+(isElem?.026:.042);
+   const spCol=isElem?astra.color:0xffe6b0;
+   const spScale=isElem?(astra.id==='brahma'?1.35:.92):.55;
+   if(!spawnPooledSpark(end,spCol,new T.Vector3((Math.random()-.5)*1.2,(Math.random()-.2)*1.2,(Math.random()-.5)*1.2),isElem?.26:.18,spScale,3.0)){
+    const pMesh=new T.Mesh(geometry('OctahedronGeometry',[astra.id==='brahma'?.044:.028,0]),new T.MeshBasicMaterial({color:spCol,transparent:true,opacity:.88,blending:T.AdditiveBlending}));
     pMesh.position.copy(end);scene.add(pMesh);
-    effects.push({obj:pMesh,sharedGeometry:true,life:.26,max:.26,vel:new T.Vector3((Math.random()-.5)*1.4,(Math.random()-.2)*1.5,(Math.random()-.5)*1.4)});
+    effects.push({obj:pMesh,sharedGeometry:true,life:.22,max:.22,vel:new T.Vector3((Math.random()-.5)*1.2,(Math.random()-.2)*1.2,(Math.random()-.5)*1.2)});
    }
   }
 
@@ -1784,9 +1804,18 @@ function tick(now,frame=null){
   }
  }
  updateSparkPool(dt);
- if(advanceEnemyBolts())return;
+ if(advanceEnemyBolts(dt))return;
  advanceArrows(dt);
- for(let i=embedded.length-1;i>=0;i--){if(time>=embedded[i].until){embedded[i].obj.removeFromParent();embedded.splice(i,1)}}
+ for(let i=embedded.length-1;i>=0;i--){
+  const em=embedded[i];
+  if(time>=em.until){em.obj.removeFromParent();embedded.splice(i,1);continue}
+  const age=time-(em.stuckAt??time);
+  if(age>=0&&age<.32&&em.baseQuat){
+   const w=Math.sin(age*64)*Math.exp(-age*9.5)*.14;
+   _q1.setFromEuler(new T.Euler(w,w*.6,0));
+   em.obj.quaternion.copy(em.baseQuat).multiply(_q1);
+  }
+ }
  for(let i=fallen.length-1;i>=0;i--){
   const r=fallen[i],dur=r.deathDur||1.55,t=Math.min(1,(time-r.deathAt)/dur);
   const dp=poseDeath(r.actor,t,r.deathZone||'body',r.deathSeed||1);

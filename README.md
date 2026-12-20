@@ -1,3 +1,10 @@
+## V24 — 3D projectiles and slipstream trails
+
+- Added crossed-fin volumetric arrow trails (`buildArrowTrail`) with procedural wake textures, release slipstream rings, bow recoil/FOV punch, forward release sparks, stronger bowstring snap vibration, and brief wobble on embedded arrows.
+- Added weapon-matched 3D enemy projectiles (`buildEnemyProjectile`) for all four archetypes (`VENOM ARROW`, `FIRE SPEAR`, `TRISHUL`, `HELLFIRE TRISHUL`) following arched trajectories aligned to flight tangent, with spin animation, pulsing parry halos, and trailing sparks.
+- Fixed Euler XYZ rotation bugs in `buildArrowTrail` and `buildEnemyProjectile` where the second wake plane lay flat across X instead of standing vertically along +Z, and corrected Trishul outer prong taper/angle so prongs flare outward from the crossbar into the outer blades.
+- Validation: 95 automated tests (including bounding-box checks for crossed wake fins across XZ/YZ planes). Browser check (`tests/browser-bow.html`) and physical device testing were not re-run in this merge.
+
 ## V23 — Forged weapons and combat animation
 
 - Applied the V23 forged bow, sword, shield and trident models, smoother enemy facing/grounding, larger boss presentation, closer bow framing and updated lighting.
