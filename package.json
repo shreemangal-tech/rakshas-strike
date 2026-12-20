@@ -1,0 +1,10 @@
+{
+  "name": "reality-strike",
+  "version": "9.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Reality Strike — AR & 3D Fantasy Archery Survival Game",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}

@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from '../dist/vendor/three.module.js';
+import {manualAimAllowed,deviceQuaternion,headingCalibration,alignedQuaternion,headingFromQuaternion,worldRobotPose,targetCue} from '../dist/tracking.js';
+const rad=Math.PI/180;
+const near=(a,b,tol=1e-6)=>assert.ok(Math.abs(a-b)<tol,`${a} != ${b}`);
+test('touch and arrow aim are training-only',()=>{assert.equal(manualAimAllowed('demo'),true);assert.equal(manualAimAllowed('camera'),false);assert.equal(manualAimAllowed('xr'),false)});
+test('invalid orientation cannot start motion tracking',()=>assert.equal(deviceQuaternion(null,90,0,0),null));
+test('turning phone rotates view, not fixed virtual robot',()=>{const baseline=deviceQuaternion(0,90,0,0),turned=deviceQuaternion(90,90,0,0);const base=headingCalibration(baseline);const q0=alignedQuaternion(base,baseline),q1=alignedQuaternion(base,turned);near(q0.angleTo(q1),Math.PI/2);const origin=new T.Vector3(2,0,3),before=worldRobotPose(origin,0,4,1),after=worldRobotPose(origin,0,4,1);assert.deepEqual(before.toArray(),after.toArray());assert.deepEqual(before.toArray(),[2,1,-1])});
+test('heading calibration leaves gravity and tilt intact',()=>{const raw=deviceQuaternion(35,65,0,0),q=alignedQuaternion(headingCalibration(raw),raw);near(headingFromQuaternion(q),0);const forward=new T.Vector3(0,0,-1).applyQuaternion(q);assert.ok(Math.abs(forward.y)>0.3)});
+test('offscreen direction cue changes when camera rotates',()=>{const c=new T.PerspectiveCamera(60,1,.1,50);c.position.set(0,1,0);const targets=[new T.Vector3(4,1,-2)];assert.equal(targetCue(c,targets),'TURN RIGHT');c.rotation.y=-Math.atan2(4,2);assert.equal(targetCue(c,targets),'')});
+test('translation moves camera view of world fixed robot without moving robot',()=>{const c=new T.PerspectiveCamera(60,1,.1,50);const robot=worldRobotPose(new T.Vector3(),0,3,.6);c.position.set(0,1,0);c.updateMatrixWorld();const x0=robot.clone().project(c).x;c.position.x=1;c.updateMatrixWorld();const x1=robot.clone().project(c).x;assert.ok(x1<x0);near(robot.x,0)});

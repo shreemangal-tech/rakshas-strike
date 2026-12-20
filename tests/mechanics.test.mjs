@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {newRun,consumeShot,recordHit,damage,finishReload,accuracy,waveCount,waveHealth} from '../dist/mechanics.js';
+test('magazine, reload and blocked shots',()=>{let s=newRun();for(let i=0;i<8;i++)assert.equal(consumeShot(s),true);assert.equal(consumeShot(s),false);s.reloading=true;assert.equal(consumeShot(s),false);finishReload(s);assert.equal(s.ammo,8);assert.equal(s.reloading,false)});
+test('hit and score',()=>{let s=newRun();consumeShot(s);recordHit(s,true);assert.equal(s.score,100);assert.equal(s.kills,1);assert.equal(accuracy(s),100);consumeShot(s);assert.equal(accuracy(s),50)});
+test('shield and wave factors',()=>{let s=newRun();assert.equal(damage(s,101),true);assert.equal(s.health,0);assert.equal(waveCount(99),9);assert.equal(waveHealth(4),2);assert.equal(consumeShot(s),false)});

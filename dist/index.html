@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#110e0b">
+  <meta name="description" content="Reality Strike V18 — Photorealistic AR & 3D fantasy archery survival against virtual rakshas.">
+  <title>Reality Strike — Rakshas Hunt</title>
+  <link rel="stylesheet" href="./style.css?v=19">
+  <link rel="manifest" href="./manifest.webmanifest">
+</head>
+<body>
+<main id="app">
+  <video id="camera" autoplay playsinline muted hidden></video>
+  <div id="viewport"></div>
+
+  <section id="home" class="home">
+    <div class="home-bg"></div>
+    <header class="home-header">
+      <div class="brand"><span class="mark">◈</span> REALITY<span>STRIKE</span></div>
+      <button class="icon-button" id="homeSettings" aria-label="Settings" title="Settings">⚙</button>
+    </header>
+    <div class="home-content">
+      <div class="eyebrow">AR &amp; 3D FANTASY ARCHERY</div>
+      <h1>RAKSHAS<br><em>HUNT</em></h1>
+      <p>Invoke Agni, Vayu, Indra Vajra &amp; Brahmastra. Master your mythic recurve bow and vanquish the rakshas.</p>
+      <div class="mode-picker">
+        <button id="startXR" class="mode primary">
+          <span class="mode-symbol">◎</span>
+          <span><strong>Spatial AR</strong><small id="xrAvailability">World-tracked rakshas · move your phone</small></span>
+          <b>PLAY</b>
+        </button>
+        <button id="startCamera" class="mode secondary">
+          <span class="mode-symbol">◉</span>
+          <span><strong>Motion camera</strong><small>Live rear camera · turn to aim</small></span>
+          <b>PLAY</b>
+        </button>
+        <button id="startDemo" class="mode secondary">
+          <span class="mode-symbol">◇</span>
+          <span><strong>Training arena</strong><small>3D moonlit temple · FPS mouse, keyboard or touch</small></span>
+          <b>PLAY</b>
+        </button>
+      </div>
+      <div id="startStatus" class="start-status" role="status" hidden></div>
+      <div id="homeError" class="error" role="status" hidden></div>
+      <div class="home-note"><span>●</span> Solo survival · Virtual monsters only · Camera stays on device</div>
+    </div>
+    <footer class="home-footer">
+      <span>PERSONAL BEST <strong id="homeBest">0</strong> <span id="versionLabel" class="version-label">V18 · AR+</span></span>
+      <button class="text-btn" id="howTo">How to play</button>
+    </footer>
+  </section>
+
+  <section id="placement" hidden aria-label="Place the AR arena">
+    <div class="placement-top">
+      <span class="mode-tag">SPATIAL AR</span>
+      <button class="icon-button glass" id="cancelXR" aria-label="Exit AR">×</button>
+    </div>
+    <div class="placement-panel">
+      <div class="eyebrow">ARENA SETUP</div>
+      <h2 id="placeTitle">Find clear floor space</h2>
+      <p id="placeHelp">Point the phone at a clear floor, or use the estimated floor to begin.</p>
+      <button class="action" id="placeArena" disabled>Place arena</button>
+      <button class="text-btn" id="estimatedFloor" hidden>Use estimated floor instead</button>
+    </div>
+  </section>
+
+  <section id="hud" hidden aria-label="Game interface">
+    <header class="hud-top">
+      <div class="health-panel">
+        <div class="hud-label">HEALTH <strong id="healthText">100</strong></div>
+        <div class="meter"><div id="healthBar"></div></div>
+      </div>
+      <div class="wave-panel">
+        <div class="hud-label">WAVE <strong id="wave">1</strong></div>
+        <span id="remaining">0 rakshas left</span>
+      </div>
+      <div class="score-panel">
+        <div class="hud-label">SCORE</div>
+        <strong id="score">0000</strong>
+      </div>
+      <button id="dhyanaBtn" class="dhyana-btn glass" aria-label="Toggle Dhyana Slow-Motion" title="Hold Shift / F or tap to slow time (Dhyana Focus)">
+        <span>👁 DHYANA</span>
+        <div class="dhyana-track"><div id="dhyanaFill" class="dhyana-fill"></div></div>
+      </button>
+      <button id="fpsLockBtn" class="fps-btn glass" aria-label="Toggle Mouse FPS Aim" title="Click for FPS Mouse Aim (Left-Click to draw &amp; shoot)" hidden>FPS AIM</button>
+      <button id="recenterBtn" class="icon-button glass recenter" aria-label="Recenter view" title="Recenter view">◎</button>
+      <button id="pauseBtn" class="icon-button glass" aria-label="Pause" title="Pause">Ⅱ</button>
+    </header>
+
+    <div id="bossBar" class="boss-bar" hidden>
+      <div class="boss-header">
+        <span class="boss-title">OBSIDIAN KING</span>
+        <span id="bossHpText" class="boss-hp-text"></span>
+      </div>
+      <div class="boss-track"><div id="bossFill"></div></div>
+    </div>
+
+    <div id="aim" class="aim" aria-hidden="true">
+      <svg class="aim-ring" viewBox="0 0 44 44" aria-hidden="true">
+        <circle class="aim-ring-bg" cx="22" cy="22" r="18"></circle>
+        <circle class="aim-ring-fill" id="aimChargeRing" cx="22" cy="22" r="18"></circle>
+      </svg>
+      <i></i><i></i><i></i><i></i><span></span>
+    </div>
+    <span id="aimZone" class="aim-zone" hidden></span>
+
+    <button id="drawHandle" class="draw-handle" aria-label="Grab bowstring, pull down and steer, then release" hidden>
+      <span></span><b>STRING</b>
+    </button>
+
+    <div id="floatingLayer" class="floating-layer" aria-hidden="true"></div>
+    <div id="targetCue" class="target-cue" hidden></div>
+    <div id="attackNotice" class="attack-notice" hidden>RAKSHAS STRIKE INCOMING · SHOOT ARROW/SPEAR TO PARRY</div>
+    <div id="combo" class="combo" hidden></div>
+    <div id="trackingNotice" class="tracking-notice" hidden>Tracking paused · move phone slowly</div>
+    <div id="impactText" class="impact-text" hidden></div>
+    <div id="hitmark" class="hitmark" hidden>×</div>
+    <div id="banner" class="banner" hidden><strong id="bannerTitle"></strong><span id="bannerSub"></span></div>
+    <div id="danger" class="danger"></div>
+    <div id="astraVignette" class="astra-vignette" aria-hidden="true"></div>
+    <div id="dhyanaVignette" class="dhyana-vignette" aria-hidden="true"></div>
+    <div id="mantraBanner" class="mantra-banner" hidden></div>
+
+    <div id="lookArea" aria-label="Drag to look around"></div>
+    <div id="drawZone" aria-label="Draw gesture area"></div>
+    <div id="threatLeft" class="edge-threat left" hidden></div>
+    <div id="threatRight" class="edge-threat right" hidden></div>
+    <div id="quickGuide" class="quick-guide" hidden>Press <strong>1–5</strong> or tap the <strong>Divya Astras</strong> below (Agni, Vayu, Vajra, Brahmastra). Click <strong>FPS AIM</strong> for mouse aiming (Left-Click hold to shoot).</div>
+
+    <div id="astraDock" class="astra-dock" aria-label="Divya Astra selector">
+      <div class="tapasya-row">
+        <span class="tapasya-label">TAPASYA</span>
+        <div class="tapasya-track"><div id="energyFill" class="tapasya-fill"></div></div>
+        <strong id="energyText" class="tapasya-val">100</strong>
+        <span id="astraActiveName" class="astra-active-name">FORGED STEEL</span>
+      </div>
+      <div id="astraBar" class="astra-bar">
+        <button class="astra-btn active" data-astra="steel" title="1 · Loha Baan (0 Tapasya) — Precision steel arrow">
+          <kbd>1</kbd><span class="a-icon">➳</span><b>STEEL</b><small>FREE</small>
+        </button>
+        <button class="astra-btn" data-astra="agni" title="2 · Agni Astra (20 Tapasya) — Fiery AoE blast + burn">
+          <kbd>2</kbd><span class="a-icon">🔥</span><b>AGNI</b><small>20</small>
+        </button>
+        <button class="astra-btn" data-astra="vayu" title="3 · Vayu Astra (18 Tapasya) — Piercing gale + knockback + shatters bolts">
+          <kbd>3</kbd><span class="a-icon">🌪</span><b>VAYU</b><small>18</small>
+        </button>
+        <button class="astra-btn" data-astra="vajra" title="4 · Indra Vajra (25 Tapasya) — Chain lightning + stun">
+          <kbd>4</kbd><span class="a-icon">⚡</span><b>VAJRA</b><small>25</small>
+        </button>
+        <button class="astra-btn ultimate" data-astra="brahma" title="5 · Brahmastra (60 Tapasya) — Supreme solar pillar nova">
+          <kbd>5</kbd><span class="a-icon">☀</span><b>BRAHMA</b><small>60</small>
+        </button>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="bottom-left">
+        <span id="modeTag" class="mode-tag">TRAINING</span>
+        <div class="hint" id="hint">Drag to aim · Hold Right-Click or Space to draw</div>
+      </div>
+      <div class="archery-controls">
+        <button id="cancelDraw" class="cancel-draw" aria-label="Cancel draw" hidden>CANCEL DRAW</button>
+        <div class="draw-panel">
+          <div id="drawText">GRAB STRING · PULL DOWN</div>
+          <div class="draw-track"><div id="drawMeter"></div></div>
+        </div>
+        <div class="bottom-right">
+          <div class="ammo-panel">
+            <strong id="ammo">08</strong><span id="ammoMax">/ 08</span>
+            <div id="reloadState">ARROWS</div>
+            <div class="reload-track"><div id="reloadProgress"></div></div>
+          </div>
+          <button id="reload" class="reload" aria-label="Refill arrows">↻<small>REFILL</small></button>
+          <button id="fire" class="fire" aria-label="Hold or pull down, then release to shoot">
+            <span class="bow-icon">➳</span>
+            <b id="fireLabel">DRAW</b>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="boonModal" class="modal-backdrop boon-backdrop" hidden>
+    <section class="boon-dialog" role="dialog" aria-modal="true" aria-labelledby="boonTitle">
+      <div class="eyebrow">BOSS VANQUISHED · DIVINE REWARD</div>
+      <h2 id="boonTitle">DEVA BOON</h2>
+      <p class="boon-sub">Choose a blessing for defeating the Obsidian King (keys 1–3) or continue</p>
+      <div id="boonCards" class="boon-cards"></div>
+      <button id="skipBoon" class="text-btn boon-skip">Skip &amp; Continue Hunt</button>
+    </section>
+  </div>
+
+  <div id="modal" class="modal-backdrop" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button class="close icon-button" id="closeModal" aria-label="Close">×</button>
+      <div class="eyebrow" id="modalKicker">REALITY STRIKE</div>
+      <h2 id="modalTitle"></h2>
+      <div id="modalBody"></div>
+      <div id="modalActions" class="modal-actions"></div>
+    </section>
+  </div>
+  <div id="toast" role="status" hidden></div>
+</main>
+<script type="module" src="./game.js?v=19"></script>
+</body>
+</html>
