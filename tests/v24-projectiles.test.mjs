@@ -59,3 +59,57 @@ test('V24 buildEnemyProjectile builds distinct weapon-matched 3D silhouettes for
   // Boss Maha-Trishul should have more geometry than basic warrior spear
   assert.ok(meshCounts.boss > meshCounts.warrior, 'boss Maha-Trishul should be richer than warrior spear');
 });
+
+import {assistedAimHit} from '../dist/archery.js';
+
+test('V25 aim assist ignores dead, hidden, behind-camera and distant targets',()=>{
+ const cam=new T.PerspectiveCamera(58,.46,.04,50);cam.position.y=1.54;cam.updateMatrixWorld(true);
+ const fallback={robot:null,point:new T.Vector3(0,1.54,-14),distance:14};
+ for(const spec of [{hp:0,visible:true,z:-4},{hp:5,visible:false,z:-4},{hp:5,visible:true,z:4},{hp:5,visible:true,z:-30}]){
+  const g=new T.Group();g.position.set(0,1.26,spec.z);g.visible=spec.visible;
+  const r={g,hp:spec.hp,scale:1};
+  assert.equal(assistedAimHit(cam,[r],[],fallback),fallback);
+ }
+ const hiddenBolt=new T.Group();hiddenBolt.position.set(0,1.54,-3);hiddenBolt.visible=false;
+ assert.equal(assistedAimHit(cam,[],[{obj:hiddenBolt}],fallback),fallback);
+ assert.equal(assistedAimHit(cam,[],[],fallback),fallback);
+});
+
+test('V25 assistedAimHit snaps near-crosshair shots onto Rakshas and parryable projectiles without overriding exact hits', () => {
+  const cam = new T.PerspectiveCamera(58, 0.46, 0.04, 50);
+  cam.position.set(0, 1.54, 0);
+  cam.updateMatrixWorld(true);
+
+  const rGroup = new T.Group();
+  rGroup.position.set(0.14, 1.25, -4.5); // slightly off-center (within mobile cone)
+  rGroup.updateMatrixWorld(true);
+  const robot = { g: rGroup, hp: 5, scale: 1.36 };
+
+  const fallbackMiss = { robot: null, point: new T.Vector3(0, 1.54, -14), distance: 14 };
+
+  // 1. Near-crosshair Rakshas gets snapped cleanly instead of flying 14m into empty space
+  const snapped = assistedAimHit(cam, [robot], [], fallbackMiss, new T.Vector2(0, 0), 0.115);
+  assert.equal(snapped.robot, robot);
+  assert.equal(snapped.assisted, true);
+  assert.ok(snapped.distance < 5.0 && snapped.distance > 4.0);
+
+  // 2. Exact mesh hit is preserved untouched
+  const exact = { robot, point: new T.Vector3(0.14, 2.0, -4.5), distance: 4.5, zone: 'head' };
+  const kept = assistedAimHit(cam, [robot], [], exact, new T.Vector2(0, 0), 0.115);
+  assert.equal(kept, exact);
+
+  // 3. Far off-screen Rakshas is NOT snapped
+  rGroup.position.set(4.5, 1.25, -4.5);
+  rGroup.updateMatrixWorld(true);
+  const missed = assistedAimHit(cam, [robot], [], fallbackMiss, new T.Vector2(0, 0), 0.115);
+  assert.equal(missed, fallbackMiss);
+
+  // 4. Incoming parryable enemy projectile near crosshair locks cleanly
+  const boltObj = new T.Group();
+  boltObj.position.set(0.05, 1.54, -3.2);
+  boltObj.updateMatrixWorld(true);
+  const bolt = { obj: boltObj };
+  const parryLock = assistedAimHit(cam, [robot], [bolt], fallbackMiss, new T.Vector2(0, 0), 0.115);
+  assert.equal(parryLock.bolt, bolt);
+  assert.equal(parryLock.zone, 'parry');
+});

@@ -1,3 +1,10 @@
+## V25 — AR aiming and portrait bow framing
+
+- Merged the supplied V25 patch onto V24 while preserving the corrected projectile/trail rotations and their geometry tests.
+- Added near-crosshair aim assistance for visible living enemies and parryable projectiles, with exact mesh hits taking precedence. Added tests for hidden, dead, behind-camera and distant targets.
+- Applied the smaller portrait bow/gloves, reduced bow roll, closer/larger AR enemies, scaled hit bounds, camera framing adjustment and wider parry tolerance. Motion-tracked modes keep the reticle centered.
+- Validation: 97 automated tests and 38 browser checks covering controls, seven responsive sizes, reload/cancellation, an opening-enemy kill and next-wave progression. Real phone camera alignment, sensors and WebXR still need device validation.
+
 ## V24 — 3D projectiles and slipstream trails
 
 - Added crossed-fin volumetric arrow trails (`buildArrowTrail`) with procedural wake textures, release slipstream rings, bow recoil/FOV punch, forward release sparks, stronger bowstring snap vibration, and brief wobble on embedded arrows.

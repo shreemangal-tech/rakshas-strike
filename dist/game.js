@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.js';
-import {ARROW_LENGTH,DRAW_SECONDS,arrowPower,arrowSpeed,zoneDamage,ZONE_LABELS,dragFraction,bowNock,flexPoint,buildRakshas,buildBow,updateBow,buildArrow,buildArrowTrail,buildEnemyProjectile,styleArrowAstra,segmentHit,segmentHitsBolt,ballisticDirection,aimBow} from './archery.js?v=24';
+import {ARROW_LENGTH,DRAW_SECONDS,arrowPower,arrowSpeed,zoneDamage,ZONE_LABELS,dragFraction,bowNock,flexPoint,buildRakshas,buildBow,updateBow,buildArrow,buildArrowTrail,buildEnemyProjectile,assistedAimHit,styleArrowAstra,segmentHit,segmentHitsBolt,ballisticDirection,aimBow} from './archery.js?v=25';
 import {loadMonster,createMonster,poseMonster,tintMonster,dissolveHead,spriteFrame,chargeFraction,buildRakshasWeapon,poseDeath,groundDeath} from './monster3d.js?v=23';
 import {deviceQuaternion,headingCalibration,alignedQuaternion,headingFromQuaternion,worldRobotPose,manualAimAllowed,targetCue} from './tracking.js';
 import {SHOT_INTERVAL,RELOAD_SECONDS,waveLayout,robotHealth,updatePatrol,armAttack,resolveAttack,stepTime,nearestVirtualHit,shouldResumeCamera,adaptiveAim,cameraFov} from './gameplay.js?v=17';
@@ -249,7 +249,7 @@ function resize(){
  const w=window.innerWidth,h=window.innerHeight;
  view.aspect=w/h;
  baseFov=h>w?58:54;
- if(mode==='camera'&&dom.camera.videoWidth)baseFov=cameraFov(dom.camera.videoWidth,dom.camera.videoHeight,w,h);
+ if(mode==='camera'&&dom.camera.videoWidth)baseFov=Math.min(58,cameraFov(dom.camera.videoWidth,dom.camera.videoHeight,w,h));
  currentFov=baseFov;
  view.fov=currentFov;
  view.updateProjectionMatrix();
@@ -331,7 +331,8 @@ function makeBlaster(){bow=buildBow(view);blaster=bow.g;blaster.scale.setScalar(
 
 function robotModel(wave,slot){
  const {kind}=slot,actor=createMonster(scene,kind,monsterData),{g,hitMeshes}=actor;
- const scale=kind==='boss'?1.18:1;g.scale.setScalar(scale);
+ const arScale=mode!=='demo'?1.36:(view?.aspect<1?1.16:1.06);
+ const scale=(kind==='boss'?1.28:1)*arScale;g.scale.setScalar(scale);
  const shadow=mesh(g,'CircleGeometry',[.50,32],new T.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.38,depthWrite:false}),0,-.72,0,-Math.PI/2);shadow.scale.y=.78;
  const bar=group(g,0,1.35,0);
  const frame=mesh(bar,'PlaneGeometry',[.72,.075],new T.MeshBasicMaterial({color:0xc89b5a,transparent:true,opacity:.65,depthTest:false}),0,0,-.002);frame.renderOrder=4;
@@ -341,7 +342,7 @@ function robotModel(wave,slot){
  const wpn=buildRakshasWeapon(kind,actor);
  const weaponFlare=wpn.weaponFlare;
  const hp=wave===1?3:Math.max(3,robotHealth(wave,kind)*3);
- const r={...slot,g,actor,shadow,bar,fill,chargeRing,weaponFlare,weaponMain:wpn.mainWeapon,weaponOff:wpn.offWeapon,droppedWeapons:[],weaponGeos:wpn.geometries,weaponMats:wpn.materials,scale,hp,maxHp:hp,attackAt:null,flash:0,radius:1.35,hitMeshes,limpUntil:0,staggerUntil:0,burnUntil:0,burnTick:0,stunUntil:0,galeUntil:0,hitPart:'',walkCycle:slot.phase,poseState:{cycle:0,walk:0,attack:0,hit:0},ownedMaterials:[shadow.material,frame.material,bg.material,fill.material,chargeRing.material,...wpn.materials,...actor.materials]};
+ const r={...slot,g,actor,shadow,bar,fill,chargeRing,weaponFlare,weaponMain:wpn.mainWeapon,weaponOff:wpn.offWeapon,droppedWeapons:[],weaponGeos:wpn.geometries,weaponMats:wpn.materials,scale,hp,maxHp:hp,attackAt:null,flash:0,radius:1.35*scale,hitMeshes,limpUntil:0,staggerUntil:0,burnUntil:0,burnTick:0,stunUntil:0,galeUntil:0,hitPart:'',walkCycle:slot.phase,poseState:{cycle:0,walk:0,attack:0,hit:0},ownedMaterials:[shadow.material,frame.material,bg.material,fill.material,chargeRing.material,...wpn.materials,...actor.materials]};
  for(const m of hitMeshes)m.userData.robot=r;
  return r;
 }
@@ -406,6 +407,10 @@ function clearRobots(){
 function spawnWave(){
  nextWave=0;const n=waveCount(run.wave);
  for(const slot of waveLayout(run.wave,n,arenaHeading,arenaDistance,mode)){
+  if(mode!=='demo'){
+   slot.dist=Math.max(3.2,slot.dist*.68);
+   slot.minRadius=Math.max(2.15,slot.minRadius*.78);
+  }
   const r=robotModel(run.wave,slot);
   r.g.position.copy(worldRobotPose(arenaOrigin,r.angle,r.dist,arenaFloor+r.scale*.74));
   r.g.rotation.y=Math.atan2(arenaOrigin.x-r.g.position.x,arenaOrigin.z-r.g.position.z);
@@ -504,7 +509,12 @@ function banner(title,sub,seconds=1.8){
 function toast(text){dom.toast.textContent=text;dom.toast.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>dom.toast.hidden=true,2200)}
 function saveBest(){if(run.score>best){best=run.score;try{localStorage.setItem('rs-archery-best',String(best))}catch{}dom.homeBest.textContent=best}}
 function vibrate(n){if(settings.vibration&&navigator.vibrate)navigator.vibrate(n)}
-function rayHit(x=aimX){return nearestVirtualHit(view,robots,true,new T.Vector2(x,0))}
+function rayHit(x=aimX){
+ const ndc=new T.Vector2(x,0);
+ const exact=nearestVirtualHit(view,robots,true,ndc);
+ const cone=(mode!=='demo'||!isDesktopFine())?.115:.060;
+ return assistedAimHit(view,robots,enemyBolts,exact,ndc,cone);
+}
 
 function spawnFloatingText(worldPos,text,cls=''){
  const value=text.match(/[+−-]?\d+(?:\.\d+)?(?=\D*$)/)?.[0];
@@ -731,7 +741,7 @@ function moveDraw(x,y){
    pitch=Math.max(-1.05,Math.min(1.05,pitch+delta.pitch*settings.sensitivity));
   }
   gesture.x=x;gesture.y=y;aimX=0;
- }else{slideGesture(gesture,x,y);aimX=gesture.aim}
+ }else{slideGesture(gesture,x,y);aimX=(mode==='xr'||(mode==='camera'&&!cameraTouchFallback))?0:gesture.aim}
  lastAim=null;updateAimDisplay();
  const f=drawFraction();dom.drawMeter.style.width=Math.round(f*100)+'%';
 }
@@ -759,11 +769,12 @@ function updateBowLayout(fraction,reloadBob=0){
  const steadiness=1-fraction*.80;
  const swayX=Math.sin(time*1.35)*.005*steadiness;
  const swayY=Math.sin(time*2.7)*.0035*steadiness;
- const xBase=view.aspect<1?(.40-.12*fraction):(.30-.08*fraction);
- const yBase=.40-.14*fraction;
+ const portrait=view.aspect<1;
+ const xBase=portrait?(.66-.14*fraction):(.34-.08*fraction);
+ const yBase=portrait?(.60-.10*fraction):(.42-.12*fraction);
  blaster.position.set(-halfW*xBase+aimX*halfW*.16+swayX,-halfH*yBase-reloadBob+swayY+recoil*.045,-depth+recoil*.20);
- blaster.rotation.z=-(.06+.14*fraction)+aimX*.08;
- blaster.scale.setScalar(Math.min(.82,halfH*.96));
+ blaster.rotation.z=-(portrait?(.14+.08*fraction):(.06+.12*fraction))+aimX*.08;
+ blaster.scale.setScalar(portrait?Math.min(.60,halfH*.74,halfW*1.46):Math.min(.78,halfH*.90));
 }
 
 function fallbackBowLayout(w,h,f){const size=Math.min(h,w*1.42),x=(w-size)/2-(w-size)*.15+(w<h?w*.12:0)+aimX*w*.22,y=h-size+recoil*h*.08;return {size,x,y,angle:-aimX*.26}}
@@ -1209,7 +1220,7 @@ function advanceArrows(dt){
   end.y-=.5*GRAVITY*dt*dt;
   a.life-=dt;
 
-  const boltHit=segmentHitsBolt(start,end,enemyBolts,Math.max(.52,astra.boltClearRadius||.52));
+  const boltHit=segmentHitsBolt(start,end,enemyBolts,Math.max(.62,astra.boltClearRadius||.62));
   if(boltHit){
    const b=enemyBolts[boltHit.index];
    discardEnemyBolt(b);enemyBolts.splice(boltHit.index,1);

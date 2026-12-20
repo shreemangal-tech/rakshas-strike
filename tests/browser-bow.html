@@ -53,7 +53,7 @@ try{
  check(ammo()===7,'Buffered hold fires once when released after reload');
  pointer($('fire'),'pointerdown');await wait(100);$('pauseBtn').click();await wait(100);pointer(w,'pointerup');
  check(!$('fire').classList.contains('drawing'),'Pausing cancels a held bow');
- check($('versionLabel').textContent.includes('V24'),'V24 version is visible');
+ check($('versionLabel').textContent.includes('V25'),'V25 version is visible');
  const restart=[...d.querySelectorAll('#modalActions button')].find(el=>el.textContent==='Restart run');
  restart.click();await until(()=>$('modal').hidden&&Number($('ammo').textContent)===8);
  pointer($('fire'),'pointerdown');await until(()=>$('fire').classList.contains('charged'));pointer(w,'pointerup');

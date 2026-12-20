@@ -542,18 +542,19 @@ export function buildBow(camera){
  mesh(g,'BoxGeometry',[.058,.012,.065],gold,.026,.048,-.068);
  mesh(g,'TorusGeometry',[.026,.0035,8,18],gold,.046,.082,-.072);
 
- // Sleek archery bracer & dark leather shooting glove (less bulky, cleaner silhouette)
- const glove=mat(0x2d1e15,.82,0,0,'leather'),cuff=mat(0x4a3122,.76,0,0,'leather');
- const grip=group(g,-.020,-.065,-.038);
- ell(grip,glove,-.018,-.014,.025,.046,.064,.054);
- for(let i=0;i<4;i++){const y=.014-i*.026;ell(grip,glove,.022,y,-.036,.028,.013,.036)}
- tapered(grip,cuff,[-.042,-.06,.06],[-.12,-.30,.36],.052,.076);
- for(let i=0;i<2;i++)mesh(grip,'TorusGeometry',[.060+i*.004,.008,6,14],gold,-.075,-.15-i*.05,.16+i*.06,1,1,1,.63,0,.28);
+ // Compact leather shooting gloves & bronze-trimmed wrist cuffs (never blocks portrait view)
+ const glove=mat(0x3a2518,.78,0,0,'leather'),cuff=mat(0x5a3a26,.72,0,0,'leather');
+ const grip=group(g,-.016,-.062,-.042);
+ ell(grip,glove,-.014,-.010,.018,.036,.050,.040);
+ for(let i=0;i<4;i++){const y=.014-i*.024;ell(grip,glove,.020,y,-.030,.024,.011,.030)}
+ tapered(grip,cuff,[-.028,-.045,.040],[-.068,-.14,.15],.034,.044);
+ mesh(grip,'TorusGeometry',[.040,.0065,6,14],gold,-.048,-.092,.092,1,1,1,.62,0,.24);
 
  const pullHand=group(g);
- ell(pullHand,glove,.042,-.020,.028,.040,.034,.052);
- for(let i=0;i<3;i++)ell(pullHand,glove,.010,-.018+i*.020,.004,.028,.010,.020);
- tapered(pullHand,cuff,[.060,-.045,.040],[.19,-.17,.29],.044,.072);
+ ell(pullHand,glove,.034,-.014,.020,.030,.026,.038);
+ for(let i=0;i<3;i++)ell(pullHand,glove,.008,-.014+i*.017,.003,.022,.008,.016);
+ tapered(pullHand,cuff,[.046,-.030,.032],[.095,-.085,.12],.028,.038);
+ mesh(pullHand,'TorusGeometry',[.034,.0055,6,14],gold,.072,-.058,.076,1,1,1,.58,0,-.32);
 
  const stringGeometry=new T.BufferGeometry().setFromPoints([new T.Vector3(.12,.65,.08),bowNock(0),new T.Vector3(.12,-.65,.08)]);
  const string=new T.Line(stringGeometry,new T.LineBasicMaterial({color:0xffe5b9}));string.frustumCulled=false;g.add(string);
@@ -645,9 +646,61 @@ export function aimBow(bow,camera,worldPoint,charge,gravity=1.25,speedMult=1){
  const point=worldPoint.clone(),distance=point.distanceTo(camera.getWorldPosition(new T.Vector3()));
  const flight=distance/(arrowSpeed(.24+.76*charge)*Math.max(.5,speedMult||1));
  point.y+=Math.min(1.6,gravity*.5*flight*flight);
- const aim=camera.worldToLocal(point),roll=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-.28+.12*charge);
+ const aim=camera.worldToLocal(point),roll=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),-.10+.05*charge);
  let dir=aim.clone().sub(g.position).normalize(),q=new T.Quaternion().setFromUnitVectors(forward,dir).multiply(roll);
  for(let i=0;i<4;i++){const anchor=bowNock(charge).multiplyScalar(g.scale.x).applyQuaternion(q).add(g.position);dir.copy(aim).sub(anchor).normalize();q.setFromUnitVectors(forward,dir).multiply(roll)}
  g.quaternion.copy(q);bow.arrow.position.copy(bowNock(charge)).addScaledVector(forward,ARROW_LENGTH);bow.arrow.quaternion.identity();g.updateWorldMatrix(true,true);
  return forward.clone().applyQuaternion(bow.arrow.getWorldQuaternion(new T.Quaternion())).normalize();
+}
+
+// V25: Magnetic crosshair aim-assist so arrows fly cleanly into the Rakshas (or parryable projectile)
+// you are aiming at instead of sailing past to a 14m empty-space fallback.
+export function assistedAimHit(camera,robots,enemyBolts,exactHit,ndc=new T.Vector2(0,0),coneRadius=.11){
+ if(exactHit?.robot)return exactHit;
+ camera.updateMatrixWorld(true);
+ const invCam=camera.matrixWorldInverse;
+ let best=null,bestScore=coneRadius;
+ const wp=new T.Vector3(),cp=new T.Vector3(),proj=new T.Vector3();
+
+ // 1. Check incoming parryable enemy projectiles first if right on the crosshair
+ if(enemyBolts?.length){
+  for(const b of enemyBolts){
+   if(!b.obj?.visible)continue;
+   b.obj.getWorldPosition(wp);
+   cp.copy(wp).applyMatrix4(invCam);
+   if(cp.z>=-.35||-cp.z>24)continue;
+   proj.copy(wp).project(camera);
+   const ax=camera.aspect&&camera.aspect<1?camera.aspect:1;const d=Math.hypot((proj.x-ndc.x)*ax,proj.y-ndc.y);
+   if(d<bestScore*.85){
+    bestScore=d;
+    best={robot:null,bolt:b,point:wp.clone(),distance:-cp.z,zone:'parry',part:'bolt',assisted:true};
+   }
+  }
+ }
+
+ // 2. Check living visible Rakshas (chest & head points) within crosshair assist cone
+ if(robots?.length){
+  for(const r of robots){
+   if(r.hp<=0||!r.g?.visible)continue;
+   r.g.updateWorldMatrix(true,false);
+   const sc=r.scale||1;
+   const probes=[
+    {yOff:.28*sc,zone:'body',part:'torso'},
+    {yOff:.76*sc,zone:'head',part:'head'}
+   ];
+   for(const pr of probes){
+    r.g.getWorldPosition(wp);
+    wp.y+=pr.yOff;
+    cp.copy(wp).applyMatrix4(invCam);
+    if(cp.z>=-.4||-cp.z>26)continue;
+    proj.copy(wp).project(camera);
+    const ax=camera.aspect&&camera.aspect<1?camera.aspect:1;const d=Math.hypot((proj.x-ndc.x)*ax,proj.y-ndc.y);
+    if(d<bestScore){
+     bestScore=d;
+     best={robot:r,point:wp.clone(),distance:-cp.z,zone:pr.zone,part:pr.part,assisted:true};
+    }
+   }
+  }
+ }
+ return best||exactHit;
 }
