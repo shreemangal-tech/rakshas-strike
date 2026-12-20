@@ -3,7 +3,7 @@ import {ARROW_LENGTH,DRAW_SECONDS,arrowPower,arrowSpeed,zoneDamage,ZONE_LABELS,d
 import {loadMonster,createMonster,poseMonster,tintMonster,dissolveHead,spriteFrame,chargeFraction} from './monster3d.js?v=17';
 import {deviceQuaternion,headingCalibration,alignedQuaternion,headingFromQuaternion,worldRobotPose,manualAimAllowed,targetCue} from './tracking.js';
 import {SHOT_INTERVAL,RELOAD_SECONDS,waveLayout,robotHealth,updatePatrol,armAttack,resolveAttack,stepTime,nearestVirtualHit,shouldResumeCamera,adaptiveAim,cameraFov} from './gameplay.js?v=17';
-import {DRAW_TIME,MIN_DRAW,REFIT_TIME,GRAVITY,pullProgress,drawProgress,releaseDecision,smooth,turnDelta,nextChargeState,beginGesture,slideGesture,gestureCharge,gaitAdvance} from './controls.js?v=17';
+import {DRAW_TIME,MIN_DRAW,REFIT_TIME,GRAVITY,pullProgress,drawProgress,releaseDecision,smooth,turnDelta,nextChargeState,beginGesture,slideGesture,gestureCharge,gaitAdvance} from './controls.js?v=20';
 import {MAX_AMMO,waveCount,waveHealth,newRun,consumeShot,recordHit,damage,finishReload,accuracy} from './mechanics.js';
 import {SoundEngine} from './audio.js?v=18';
 import {ASTRAS,MAX_ASTRA_ENERGY,getAstra,canInvokeAstra,spendAstraEnergy,gainAstraEnergy} from './astras.js?v=17';
@@ -50,6 +50,7 @@ let wantDraw=null,rightDrag=null,multiKillCount=0,multiKillAt=0,lastReloadPct=-1
 const _v1=new T.Vector3(),_v2=new T.Vector3(),_v3=new T.Vector3(),_q1=new T.Quaternion(),_c1=new T.Color(),_c2=new T.Color(),_c3=new T.Color();
 const keysHeld=new Set();
 const isDesktopFine=()=>window.matchMedia?.('(hover: hover) and (pointer: fine)')?.matches;
+const isCompactTouch=()=>!isDesktopFine()||window.innerWidth<=768;
 const isPointerLocked=()=>document.pointerLockElement===dom.lookArea;
 
 const atlas=new Image();atlas.src="./assets/rakshas-animation.webp?v=8";
@@ -414,7 +415,7 @@ function spawnWave(){
  }
  const boss=robots.some(r=>r.kind==='boss');
  banner(boss?'BOSS WAVE '+run.wave:'WAVE '+run.wave,boss?'Obsidian King approaches · Aim for the head':run.wave===1?'First Hunt · Draw & release to strike':'Defeat '+n+' rakshas',run.wave===1?2.1:2.2);
- dom.quickGuide.hidden=run.wave!==1;
+ dom.quickGuide.hidden=run.wave!==1||isCompactTouch();
  updateHud();
 }
 
@@ -747,7 +748,7 @@ function updateBowLayout(fraction,reloadBob=0){
 function fallbackBowLayout(w,h,f){const size=Math.min(h,w*1.42),x=(w-size)/2-(w-size)*.15+(w<h?w*.12:0)+aimX*w*.22,y=h-size+recoil*h*.08;return {size,x,y,angle:-aimX*.26}}
 
 function updateStringHandle(ready){
- const show=ready&&trackingReady&&!run.reloading&&run.ammo>0&&!paused&&!ended&&!isPointerLocked();
+ const show=ready&&trackingReady&&!run.reloading&&run.ammo>0&&!paused&&!ended&&!isPointerLocked()&&!isCompactTouch();
  dom.drawHandle.hidden=!show;if(!show)return;
  let x,y;
  if(canvasFallback){
@@ -1109,7 +1110,7 @@ function releaseDraw(){
  if(!heldFire)return;
  const f=drawFraction(),decision=releaseDecision(f),offset=aimX;
  clearDrawUI();
- if(!decision.shoot){dom.drawText.textContent='PULL FARTHER';return}
+ if(!decision.shoot){dom.drawText.textContent=isCompactTouch()?'HOLD LONGER TO SHOOT':'PULL FARTHER';return}
  pendingShot={fraction:f,power:decision.power,aim:offset};
 }
 
@@ -1278,7 +1279,7 @@ function clearDrawUI(){
  dom.drawHandle.classList.remove('drawing','charged');
  dom.fire.classList.remove('drawing','charged');
  dom.cancelDraw.hidden=true;dom.fireLabel.textContent='DRAW';
- dom.drawMeter.style.width='0%';dom.drawText.textContent='GRAB STRING · PULL DOWN';
+ dom.drawMeter.style.width='0%';dom.drawText.textContent=isCompactTouch()?'HOLD DRAW · RELEASE':'GRAB STRING · PULL DOWN';
 }
 
 function stopHeldFire(){
@@ -1597,7 +1598,7 @@ function tick(now,frame=null){
  updateCrosshairCharge(heldFire?fraction:0);
  const state=nextChargeState({held:heldFire,ammo:run.ammo,reloading:run.reloading,ready:readyToNock,tracking:trackingReady,cooldown:!readyToNock});
  if(chargePercent!==lastDrawPct){lastDrawPct=chargePercent;dom.drawMeter.style.width=chargePercent+'%'}
- const drawText=state==='drawing'?(chargePercent>=99?'FULL DRAW · AIM & RELEASE':chargePercent+'% DRAWN'):state==='nocking'?'NOCKING ARROW':state==='reloading'?'REFILLING ARROWS':state==='empty'?'REFILL TO SHOOT':isPointerLocked()?'HOLD LEFT-CLICK TO DRAW':'GRAB STRING · PULL DOWN';
+ const drawText=state==='drawing'?(chargePercent>=99?'FULL DRAW · AIM & RELEASE':chargePercent+'% DRAWN'):state==='nocking'?'NOCKING ARROW':state==='reloading'?'REFILLING ARROWS':state==='empty'?'REFILL TO SHOOT':isPointerLocked()?'HOLD LEFT-CLICK TO DRAW':(isCompactTouch()?'HOLD DRAW · RELEASE':'GRAB STRING · PULL DOWN');
  if(dom.drawText.textContent!==drawText)dom.drawText.textContent=drawText;
  const fireLabel=state==='drawing'?'RELEASE':state==='nocking'?'NOCKING':'DRAW';
  if(dom.fireLabel.textContent!==fireLabel)dom.fireLabel.textContent=fireLabel;
@@ -1924,7 +1925,7 @@ function beginRun(placed=false){
  dom.recenterBtn.hidden=mode==='xr';
  dom.fpsLockBtn.hidden=!(mode==='demo'&&isDesktopFine()&&dom.lookArea.requestPointerLock);
  dom.fpsLockBtn.classList.remove('active');
- dom.hint.textContent=mode==='demo'?'Click FPS AIM or drag to look · Right-Click / Space to draw':(mode==='camera'&&cameraTouchFallback?'Drag screen to aim · Right-Click, Space or Draw to shoot':'Pull string · turn phone or slide sideways · release');
+ dom.hint.textContent=isCompactTouch()?(mode==='demo'?'Drag to aim · Hold DRAW to shoot':'Turn phone to aim · Hold DRAW to shoot'):(mode==='demo'?'Click FPS AIM or drag to look · Right-Click / Space to draw':(mode==='camera'&&cameraTouchFallback?'Drag screen to aim · Right-Click, Space or Draw to shoot':'Pull string · turn phone or slide sideways · release'));
  closeModal(false);
  if(mode==='demo')sfx.startAmbience();else sfx.stopAmbience();
  spawnWave();

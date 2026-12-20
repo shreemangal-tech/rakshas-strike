@@ -1161,13 +1161,183 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .boon-skip { margin-top: 14px; font-size: 12px; opacity: 0.78; }
 .float-dmg.interrupt { font-size: 20px; color: #ffe878; text-shadow: 0 2px 8px #000, 0 0 16px rgba(255, 200, 50, 0.95); }
 
-/* V18 Mobile AR/Camera HUD layout fix */
-@media (max-width: 720px) {
-  .astra-dock {
-    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 118px);
-    max-width: calc(100vw - 16px);
+/* V20 Mobile HUD Declutter & Ergonomic Hold-to-Draw Layout */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  /* Hide desktop-only / redundant overlays on touch & compact screens */
+  #quickGuide,
+  .draw-handle,
+  .draw-panel,
+  .bottom-left {
+    display: none !important;
   }
-  .astra-btn { min-width: 52px; padding: 5px 5px 4px; }
-  .astra-btn .a-icon { font-size: 16px; }
+
+  /* Compact single-row top bar that fits 360px+ with zero overflow */
+  .hud-top {
+    top: max(10px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    gap: 5px;
+    align-items: center;
+  }
+  .health-panel, .wave-panel, .score-panel {
+    padding: 6px 8px;
+    border-radius: 9px;
+  }
+  .health-panel {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 72px;
+    max-width: 118px;
+  }
+  .hud-label { font-size: 9.5px; letter-spacing: 0.08em; }
+  .hud-label strong { font-size: 12px; }
+  .meter { height: 6px; margin-top: 5px; }
+  .wave-panel { flex: 0 0 auto; min-width: 58px; }
+  .wave-panel > span { font-size: 9.5px; margin-top: 2px; }
+  .score-panel { flex: 0 0 auto; min-width: 52px; margin-left: auto; }
+  .score-panel > strong { font-size: 16px; }
+  .hud-top .glass {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    font-size: 16px;
+    border-radius: 9px;
+    align-self: center;
+  }
+  .hud-top .dhyana-btn {
+    width: auto;
+    min-width: 50px;
+    height: 36px;
+    padding: 4px 6px;
+    font-size: 8.5px;
+    letter-spacing: 0.04em;
+    gap: 3px;
+  }
+  .hud-top .dhyana-btn span { white-space: nowrap; }
+
+  /* Keep boss bar & mantra banner cleanly below the compact top bar */
+  .boss-bar {
+    top: max(56px, calc(env(safe-area-inset-top) + 48px));
+    width: min(320px, calc(100vw - 24px));
+    padding: 6px 10px;
+  }
+  .mantra-banner {
+    top: max(58px, calc(env(safe-area-inset-top) + 50px));
+    font-size: 11px;
+    padding: 5px 14px;
+  }
+
+  /* Fix V18 top+bottom stretch bug: anchor Astra dock cleanly at bottom-left */
+  .astra-dock {
+    top: auto !important;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: max(8px, env(safe-area-inset-left));
+    transform: none;
+    align-items: flex-start;
+    gap: 4px;
+    width: calc(100vw - 122px);
+    max-width: 268px;
+  }
+  .tapasya-row {
+    padding: 3px 8px;
+    gap: 6px;
+  }
+  .tapasya-label { font-size: 8.5px; letter-spacing: 0.08em; }
+  .tapasya-track { min-width: 44px; height: 5px; }
+  .tapasya-val { font-size: 10.5px; min-width: 20px; }
+  .astra-active-name { display: none; }
+  .astra-bar {
+    width: 100%;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 11px;
+  }
+  .astra-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 4px 2px 3px;
+    border-radius: 8px;
+  }
   .astra-btn kbd { display: none; }
+  .astra-btn .a-icon { font-size: 15px; }
+  .astra-btn b { font-size: 7.5px; letter-spacing: 0.04em; margin-top: 1px; }
+  .astra-btn small { font-size: 7.5px; }
+
+  /* Bottom-right ergonomic thumb cluster: compact ammo+refill above big DRAW pad */
+  .hud-bottom {
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    justify-content: flex-end;
+    pointer-events: none;
+  }
+  .archery-controls {
+    gap: 6px;
+    align-items: flex-end;
+  }
+  .cancel-draw {
+    padding: 5px 10px;
+    font-size: 10px;
+  }
+  .bottom-right {
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-areas:
+      "ammo reload"
+      "fire fire";
+    justify-items: end;
+    align-items: center;
+    gap: 6px;
+  }
+  .ammo-panel {
+    grid-area: ammo;
+    min-width: 0;
+    padding: 4px 7px;
+    border-radius: 8px;
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
+  }
+  .ammo-panel strong { font-size: 16px; }
+  .ammo-panel span { font-size: 10.5px; }
+  .ammo-panel > div { display: none; }
+  .ammo-panel .reload-track { display: block; position: absolute; left: 4px; right: 4px; bottom: 2px; height: 2.5px; margin: 0; }
+  .ammo-panel { position: relative; padding-bottom: 6px; }
+  .reload {
+    grid-area: reload;
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
+    border-width: 1.5px;
+  }
+  .reload small { display: none; }
+  .fire {
+    grid-area: fire;
+    width: 86px;
+    height: 86px;
+  }
+  .fire .bow-icon { width: 24px; height: 24px; }
+  .fire b { font-size: 11.5px; }
+
+  /* Keep drawZone scoped around bottom-right so left/center stays free for touch look */
+  #drawZone {
+    width: 36%;
+    height: 28%;
+  }
+  #app.xr-active #drawZone,
+  #app.motion-active #drawZone {
+    width: 44%;
+    height: 30%;
+  }
+}
+
+@media (max-width: 360px) {
+  .hud-top { gap: 3px; }
+  .health-panel { min-width: 62px; padding: 5px 6px; }
+  .wave-panel { min-width: 52px; padding: 5px 6px; }
+  .score-panel { min-width: 46px; padding: 5px 6px; }
+  .hud-top .glass { width: 32px; height: 32px; min-width: 32px; font-size: 15px; }
+  .hud-top .dhyana-btn { min-width: 44px; height: 32px; padding: 3px 5px; font-size: 8px; }
+  .astra-dock { width: calc(100vw - 110px); }
+  .fire { width: 78px; height: 78px; }
 }

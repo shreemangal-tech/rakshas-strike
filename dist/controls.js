@@ -1,5 +1,5 @@
 // Input and presentation share a single draw state. Pure functions make touch edge cases testable.
-export const DRAW_TIME=.60, MIN_DRAW=.16, REFIT_TIME=.24, GRAVITY=1.25;
+export const DRAW_TIME=.45, MIN_DRAW=.14, REFIT_TIME=.24, GRAVITY=1.25;
 export const clamp01=v=>Math.max(0,Math.min(1,v));
 export function pullProgress(startX,startY,x,y,range){
  // Intentional downward/backward pull, not arbitrary sideways movement.
@@ -35,7 +35,7 @@ export function slideGesture(g,x,y){
 }
 export function gestureCharge(g,seconds){
  if(!g)return drawProgress(seconds);
- return g.kind==='string'||g.moved?g.pull:drawProgress(seconds);
+ return g.kind==='string'?g.pull:drawProgress(seconds,g.pull);
 }
 export function approachRadius(radius,mode){
  // Keep a meaningful approach even when WebXR finds floor very close by.

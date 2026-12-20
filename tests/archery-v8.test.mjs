@@ -51,3 +51,11 @@ test('steered reticle ray selects left and right virtual targets without moving 
  const make=x=>{const g=new T.Group();g.position.set(x,0,-4);const m=new T.Mesh(new T.BoxGeometry(.5,.5,.5),new T.MeshBasicMaterial());g.add(m);const r={g,hp:3,radius:.8,hitMeshes:[m]};m.userData.robot=r;return r};
  const a=make(-1.155),b=make(1.155);assert.equal(nearestVirtualHit(c,[a,b],true,new T.Vector2(-.5,0)).robot,a);assert.equal(nearestVirtualHit(c,[a,b],true,new T.Vector2(.5,0)).robot,b);assert.deepEqual(c.position.toArray(),[0,0,0]);
 });
+
+test('mobile pad hold still charges smoothly even with small thumb jitter',()=>{
+ const g=beginGesture(340,790,390,844,'pad');
+ slideGesture(g,344,778); // 12px vertical thumb shift while holding DRAW
+ assert.ok(g.moved);
+ assert.equal(gestureCharge(g,.5),1);
+ assert.equal(releaseDecision(gestureCharge(g,.5)).shoot,true);
+});
