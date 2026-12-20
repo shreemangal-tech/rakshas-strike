@@ -45,3 +45,12 @@ export function gaitAdvance(cycle,distance,dt,inCombat=false){
  // 0.86 metres per complete left/right cycle; idle guard motion isn't frozen.
  return cycle+Math.max(0,distance)/.86*Math.PI*2+(inCombat?Math.max(0,dt)*1.7:0);
 }
+
+// V26 Phase 1: Perfect-Draw ("KRITIKA") golden release window right as full draw completes.
+export const PERFECT_DRAW_START = .42;
+export const PERFECT_DRAW_END = .74;
+export function isPerfectDraw(elapsedSeconds, drawSpeedMult = 1) {
+ if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) return false;
+ const t = elapsedSeconds * Math.max(.5, drawSpeedMult || 1);
+ return t >= PERFECT_DRAW_START && t <= PERFECT_DRAW_END;
+}

@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#110e0b">
-  <meta name="description" content="Reality Strike V25 — Immersive AR & 3D fantasy archery survival against virtual rakshas.">
+  <meta name="description" content="Reality Strike V30 — Immersive AR & 3D fantasy archery survival against virtual rakshas.">
   <title>Reality Strike — Rakshas Hunt</title>
-  <link rel="stylesheet" href="./style.css?v=22">
+  <link rel="stylesheet" href="./style.css?v=30">
   <link rel="manifest" href="./manifest.webmanifest">
 </head>
 <body>
@@ -46,7 +46,7 @@
       <div class="home-note"><span>●</span> Solo survival · Virtual monsters only · Camera stays on device</div>
     </div>
     <footer class="home-footer">
-      <span>PERSONAL BEST <strong id="homeBest">0</strong> <span id="versionLabel" class="version-label">V25 · AR AIM</span></span>
+      <span>PERSONAL BEST <strong id="homeBest">0</strong> <span id="versionLabel" class="version-label">V30 · GAMER EDITION</span></span>
       <button class="text-btn" id="howTo">How to play</button>
     </footer>
   </section>
@@ -101,13 +101,10 @@
         <circle class="aim-ring-bg" cx="22" cy="22" r="18"></circle>
         <circle class="aim-ring-fill" id="aimChargeRing" cx="22" cy="22" r="18"></circle>
       </svg>
+      <div id="radarArc" class="radar-arc" hidden><em></em></div>
       <i></i><i></i><i></i><i></i><span></span>
     </div>
     <span id="aimZone" class="aim-zone" hidden></span>
-
-    <button id="drawHandle" class="draw-handle" aria-label="Grab bowstring, pull down and steer, then release" hidden>
-      <span></span><b>STRING</b>
-    </button>
 
     <div id="floatingLayer" class="floating-layer" aria-hidden="true"></div>
     <div id="targetCue" class="target-cue" hidden></div>
@@ -123,7 +120,6 @@
     <div id="mantraBanner" class="mantra-banner" hidden></div>
 
     <div id="lookArea" aria-label="Hold to draw, drag to aim, release to shoot"></div>
-    <div id="drawZone" aria-label="Draw gesture area"></div>
     <div id="threatLeft" class="edge-threat left" hidden></div>
     <div id="threatRight" class="edge-threat right" hidden></div>
     <div id="quickGuide" class="quick-guide" hidden><strong>HOLD → AIM → RELEASE</strong><br>Hold the play area or DRAW. Drag to aim in Training; turn your phone in AR. Lift your finger to shoot.</div>
@@ -202,6 +198,6 @@
   </div>
   <div id="toast" role="status" hidden></div>
 </main>
-<script type="module" src="./game.js?v=25"></script>
+<script type="module" src="./game.js?v=30"></script>
 </body>
 </html>

@@ -541,6 +541,16 @@ export function buildBow(camera){
  // Ornate arrow rest shelf & bronze sight ring
  mesh(g,'BoxGeometry',[.058,.012,.065],gold,.026,.048,-.068);
  mesh(g,'TorusGeometry',[.026,.0035,8,18],gold,.046,.082,-.072);
+ // V27 Phase 2: Mythic diegetic bow-limb charge runes & glowing crystal sight-pin
+ const runeMat=new T.MeshStandardMaterial({color:0x6e4718,emissive:0xffb848,emissiveIntensity:.25,roughness:.28,metalness:.75});
+ mesh(g,'OctahedronGeometry',[.0065,0],runeMat,.046,.082,-.072);
+ const runeBeads=[];
+ for(const s of [-1,1]){
+  for(let k=1;k<=3;k++){
+   const y=s*(.18+k*.125),z=-.085+k*.045,x=-.022+k*.034;
+   runeBeads.push(mesh(g,'OctahedronGeometry',[.0105,0],runeMat,x,y,z));
+  }
+ }
 
  // Compact leather shooting gloves & bronze-trimmed wrist cuffs (never blocks portrait view)
  const glove=mat(0x3a2518,.78,0,0,'leather'),cuff=mat(0x5a3a26,.72,0,0,'leather');
@@ -563,7 +573,7 @@ export function buildBow(camera){
  const cords=[-1,1].map(()=>mesh(g,'CylinderGeometry',[.0042,.0042,1,7],cordMat));
  const arrow=buildArrow(g);arrow.scale.setScalar(1);
  const astraLight=new T.PointLight(0xff6420,0,3.8,1.8);astraLight.position.set(0,.08,-.55);g.add(astraLight);
- return {g,arrow,string,cords,limbs,flexMeshes,tips,grip,pullHand,astraLight,lastFlex:-1,lastPower:0};
+ return {g,arrow,string,cords,limbs,flexMeshes,tips,grip,pullHand,astraLight,runeMat,runeBeads,lastFlex:-1,lastPower:0};
 }
 
 export function updateBow(bow,power,ready,release=0){
@@ -597,6 +607,10 @@ export function updateBow(bow,power,ready,release=0){
   const glow=ready&&bend>.75?(bend-.75)/.25:0;
   tipMat.emissive.setHex(glow>0?0xff942e:0x000000);
   tipMat.emissiveIntensity=glow*2.8;
+ }
+ if(bow.runeMat){
+  const chargeGlow=ready?(.22+bend*3.1):.10;
+  bow.runeMat.emissiveIntensity=chargeGlow;
  }
  bow.pullHand.visible=ready;bow.pullHand.position.copy(nock);
  bow.arrow.visible=ready;bow.arrow.position.copy(nock).add(new T.Vector3(0,0,-ARROW_LENGTH));

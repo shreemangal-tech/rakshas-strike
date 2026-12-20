@@ -35,7 +35,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 #app.xr-active, #app:xr-overlay { background: transparent !important; }
 #app.xr-active #viewport { visibility: hidden; pointer-events: none; }
 #app.xr-active #lookArea, #app.motion-active #lookArea { pointer-events: none; visibility: hidden; cursor: default; }
-#app.xr-active, #app.motion-active, #hud, #hud button, #drawZone, #lookArea { touch-action: none; }
+#app.xr-active, #app.motion-active, #hud, #hud button, #lookArea { touch-action: none; }
 #app.xr-active .modal-backdrop { backdrop-filter: none; background: rgba(8, 6, 4, 0.82); }
 
 #camera, #viewport { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -345,56 +345,6 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   100% { opacity: 0; transform: translate(-50%, -155%) scale(0.95); }
 }
 
-/* Interactive String Grip */
-.draw-handle:not([hidden]) {
-  position: absolute;
-  z-index: 6;
-  pointer-events: auto;
-  touch-action: none;
-  display: grid !important;
-  place-items: center;
-  width: 58px;
-  height: 58px;
-  transform: translate(-50%, -50%);
-  padding: 0;
-  border-radius: 50%;
-  border: 2px solid #ffdfaa;
-  box-shadow: 0 0 0 5px rgba(226, 186, 110, 0.18), 0 0 18px rgba(255, 194, 107, 0.5);
-  background: rgba(35, 22, 14, 0.65);
-  color: #fff3d8;
-  cursor: grab;
-  user-select: none;
-  -webkit-touch-callout: none;
-}
-.draw-handle > span {
-  height: 12px;
-  width: 12px;
-  border: 2px solid #ffe4a7;
-  border-radius: 50%;
-  box-shadow: 0 0 10px #e3b677;
-  background: rgba(55, 39, 26, 0.65);
-  pointer-events: none;
-}
-.draw-handle b {
-  position: absolute;
-  top: calc(100% + 5px);
-  font-size: 10px;
-  color: #ffe9c5;
-  letter-spacing: 0.09em;
-  pointer-events: none;
-  background: rgba(24, 17, 11, 0.85);
-  padding: 3px 6px;
-  border-radius: 4px;
-  white-space: nowrap;
-}
-.draw-handle.drawing {
-  background: rgba(181, 120, 63, 0.56);
-  border-color: #fff3cf;
-  box-shadow: 0 0 0 8px rgba(255, 199, 120, 0.16), 0 0 26px rgba(255, 169, 88, 0.68);
-  cursor: grabbing;
-}
-.draw-handle.charged { background: rgba(164, 96, 36, 0.82); border-color: #ffe6a0; }
-
 /* Combat Indicators */
 .hitmark {
   position: absolute;
@@ -560,8 +510,6 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 /* Interactive Viewport Zones */
 #lookArea { position: absolute; inset: 0; z-index: -1; pointer-events: auto; touch-action: none; cursor: grab; }
 #lookArea:active { cursor: grabbing; }
-#drawZone { position: absolute; z-index: 1; right: 0; bottom: 0; width: 46%; height: 39%; pointer-events: auto; touch-action: none; -webkit-touch-callout: none; }
-#app.xr-active #drawZone, #app.motion-active #drawZone { width: 100%; height: 34%; }
 #app.motion-active.motion-drag-fallback #lookArea { pointer-events: auto; visibility: visible; cursor: grab; }
 
 /* Bottom HUD & Archery Controls */
@@ -846,10 +794,6 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   color: #23150a;
   border-color: #fff0ba;
   box-shadow: 0 0 16px rgba(240, 190, 116, 0.45);
-}
-@media (hover: hover) and (pointer: fine) {
-  /* On desktop mice, keep the invisible touch #drawZone out of the way so dragging anywhere looks smoothly */
-  #app:not(.xr-active):not(.motion-active) #drawZone { pointer-events: none; }
 }
 
 /* V10 Divya Astra Selector Dock & Tapasya Energy Meter */
@@ -1317,16 +1261,6 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   .fire .bow-icon { width: 24px; height: 24px; }
   .fire b { font-size: 11.5px; }
 
-  /* Keep drawZone scoped around bottom-right so left/center stays free for touch look */
-  #drawZone {
-    width: 36%;
-    height: 28%;
-  }
-  #app.xr-active #drawZone,
-  #app.motion-active #drawZone {
-    width: 44%;
-    height: 30%;
-  }
 }
 
 @media (max-width: 360px) {
@@ -1347,7 +1281,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   pointer-events: auto;
   cursor: crosshair;
 }
-#drawZone, .draw-handle { display: none !important; }
+.draw-handle { display: none !important; }
 @media (max-width: 768px), (hover: none) and (pointer: coarse) {
   #fpsLockBtn { display: none !important; }
   .draw-panel {
@@ -1379,7 +1313,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 /* V22: quiet combat HUD. Detailed explanations live in the help menu. */
 #hud .bottom-left, #hud .draw-panel, #hud #quickGuide, #hud #mantraBanner,
 #hud #aimZone, #hud #impactText, #hud #combo, #hud #remaining,
-#hud #threatLeft, #hud #threatRight, #hud #reloadState, #hud #bossHpText,
+#hud #reloadState, #hud #bossHpText,
 #hud .astra-active-name, #hud .tapasya-label, #hud .tapasya-val,
 #hud .astra-btn b, #hud .astra-btn kbd, #hud .fire b, #hud .reload small,
 #hud #bannerSub { display: none !important; }
@@ -1484,4 +1418,77 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 }
 @media (prefers-reduced-motion: reduce) {
   #hud .float-dmg { animation: none; }
+}
+
+/* V26 Phase 1: Kritika Perfect-Draw golden crosshair pulse + Directional Threat Radar Arc */
+.aim.perfect .aim-ring-fill {
+  stroke: #fff3b0;
+  stroke-width: 3.4;
+  filter: drop-shadow(0 0 10px rgba(255, 224, 102, 0.98)) drop-shadow(0 0 18px rgba(255, 168, 38, 0.85));
+}
+.aim.perfect span {
+  background: #fff7cc;
+  box-shadow: 0 0 12px #ffcf4d;
+  transform: translate(-50%, -50%) scale(1.45);
+}
+.radar-arc {
+  position: absolute;
+  inset: -26px;
+  pointer-events: none;
+  transition: transform 0.08s linear;
+}
+.radar-arc em {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 0;
+  height: 0;
+  transform: translateX(-50%);
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-bottom: 12px solid #ffb347;
+  filter: drop-shadow(0 0 7px rgba(255, 152, 48, 0.95));
+}
+.radar-arc.urgent em {
+  border-bottom-color: #ff4238;
+  filter: drop-shadow(0 0 10px rgba(255, 58, 48, 1));
+}
+
+/* V28 Phase 3: Slim mobile Astra dock & effortless 1-thumb Fire ergonomics */
+@media (max-width: 560px) {
+  .astra-dock {
+    left: max(6px, env(safe-area-inset-left));
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .astra-bar {
+    gap: 4px;
+    padding: 4px;
+  }
+  .astra-btn {
+    width: 42px;
+    height: 44px;
+    font-size: 16px;
+  }
+  .fire {
+    min-width: 80px;
+    min-height: 80px;
+  }
+}
+
+/* V30: Peripheral incoming-projectile warning flash */
+#hud .edge-threat.active {
+  display: block;
+  top: 0; bottom: 0; height: auto; width: 22px;
+  padding: 0; border: 0; border-radius: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(255, 72, 40, 0.55), transparent);
+  animation: threatPulse 0.35s ease-in-out infinite alternate;
+}
+#hud .edge-threat.right.active {
+  background: linear-gradient(270deg, rgba(255, 72, 40, 0.55), transparent);
+}
+@keyframes threatPulse { from { opacity: 0.45; } to { opacity: 0.95; } }
+@media (prefers-reduced-motion: reduce) {
+  #hud .edge-threat.active { animation: none; opacity: .65; }
+  .radar-arc { transition: none; }
 }

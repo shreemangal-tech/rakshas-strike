@@ -62,3 +62,37 @@ export function cameraFov(videoW,videoH,displayW,displayH){
  const tan=Math.tan(70*Math.PI/360)/Math.max(va,1);
  return clamp(2*Math.atan(tan*Math.min(1,va/da))*180/Math.PI,25,85);
 }
+
+// V27 Phase 2: Guard forged bronze Khetaka shield defense & shatter resolution.
+// Headshots, leg shots, and stunned/staggered Guards bypass the shield.
+// Indra Vajra, Brahmastra, or Kritika Perfect-Draw shots shatter the shield immediately!
+export function resolveShieldHit(robot, zone = 'body', astraId = 'steel', perfect = false, staggered = false) {
+ if (!robot || robot.kind !== 'guard' || !(robot.shieldHp > 0)) {
+  return { blocked: false, shattered: false, remaining: 0 };
+ }
+ if (staggered || zone === 'head' || zone === 'leg') {
+  return { blocked: false, shattered: false, remaining: robot.shieldHp };
+ }
+ const instantBreak = perfect || astraId === 'vajra' || astraId === 'brahma' || astraId === 'agni';
+ if (instantBreak) {
+  return { blocked: false, shattered: true, remaining: 0 };
+ }
+ const next = Math.max(0, robot.shieldHp - 1);
+ return { blocked: next > 0, shattered: next === 0, remaining: next };
+}
+
+// V27 Phase 2: Multi-phase Obsidian King boss progression (1 = Royal, 2 = Wrath, 3 = Enraged).
+export function bossPhaseForHp(hp, maxHp) {
+ if (!Number.isFinite(hp) || !Number.isFinite(maxHp) || maxHp <= 0) return 1;
+ const ratio = hp / maxHp;
+ if (ratio <= 0.32) return 3;
+ if (ratio <= 0.66) return 2;
+ return 1;
+}
+
+export function pendingBossPhases(robot) {
+ if (!robot || robot.kind !== 'boss' || !(robot.hp > 0)) return [];
+ const current = robot.bossPhase || 1;
+ const target = bossPhaseForHp(robot.hp, robot.maxHp);
+ return Array.from({length: Math.max(0, target - current)}, (_, i) => current + i + 1);
+}

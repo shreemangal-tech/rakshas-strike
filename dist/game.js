@@ -1,12 +1,12 @@
 import * as T from './vendor/three.module.js';
-import {ARROW_LENGTH,DRAW_SECONDS,arrowPower,arrowSpeed,zoneDamage,ZONE_LABELS,dragFraction,bowNock,flexPoint,buildRakshas,buildBow,updateBow,buildArrow,buildArrowTrail,buildEnemyProjectile,assistedAimHit,styleArrowAstra,segmentHit,segmentHitsBolt,ballisticDirection,aimBow} from './archery.js?v=25';
-import {loadMonster,createMonster,poseMonster,tintMonster,dissolveHead,spriteFrame,chargeFraction,buildRakshasWeapon,poseDeath,groundDeath} from './monster3d.js?v=23';
-import {deviceQuaternion,headingCalibration,alignedQuaternion,headingFromQuaternion,worldRobotPose,manualAimAllowed,targetCue} from './tracking.js';
-import {SHOT_INTERVAL,RELOAD_SECONDS,waveLayout,robotHealth,updatePatrol,armAttack,resolveAttack,stepTime,nearestVirtualHit,shouldResumeCamera,adaptiveAim,cameraFov} from './gameplay.js?v=17';
-import {DRAW_TIME,MIN_DRAW,REFIT_TIME,GRAVITY,pullProgress,drawProgress,releaseDecision,smooth,turnDelta,nextChargeState,beginGesture,slideGesture,gestureCharge,gaitAdvance} from './controls.js?v=21';
+import {ARROW_LENGTH,arrowSpeed,zoneDamage,ZONE_LABELS,buildBow,updateBow,buildArrow,buildArrowTrail,buildEnemyProjectile,assistedAimHit,styleArrowAstra,segmentHit,segmentHitsBolt,ballisticDirection,aimBow} from './archery.js?v=27';
+import {loadMonster,createMonster,poseMonster,tintMonster,dissolveHead,spriteFrame,buildRakshasWeapon,poseDeath,groundDeath} from './monster3d.js?v=23';
+import {deviceQuaternion,headingCalibration,alignedQuaternion,headingFromQuaternion,worldRobotPose,manualAimAllowed,targetCue,offscreenRadarAngle,estimateRoomLight} from './tracking.js?v=26';
+import {RELOAD_SECONDS,waveLayout,robotHealth,updatePatrol,armAttack,resolveAttack,stepTime,nearestVirtualHit,shouldResumeCamera,adaptiveAim,cameraFov,resolveShieldHit,pendingBossPhases} from './gameplay.js?v=30';
+import {REFIT_TIME,GRAVITY,releaseDecision,smooth,turnDelta,nextChargeState,beginGesture,slideGesture,gestureCharge,gaitAdvance,isPerfectDraw} from './controls.js?v=26';
 import {bindBowInput} from './bow-input.js?v=21';
-import {MAX_AMMO,waveCount,waveHealth,newRun,consumeShot,recordHit,damage,finishReload,accuracy} from './mechanics.js';
-import {SoundEngine} from './audio.js?v=18';
+import {MAX_AMMO,waveCount,newRun,consumeShot,recordHit,damage,finishReload,accuracy} from './mechanics.js';
+import {SoundEngine} from './audio.js?v=28';
 import {ASTRAS,MAX_ASTRA_ENERGY,getAstra,canInvokeAstra,spendAstraEnergy,gainAstraEnergy} from './astras.js?v=17';
 import {defaultModifiers,applyBoon,pickBoons,detectElementalCombo} from './boons.js?v=17';
 import {createVolumetricFireMaterial,createStormSkyMaterial} from './shaders.js?v=17';
@@ -19,8 +19,8 @@ const dom=Object.fromEntries([
  'hitmark','banner','bannerTitle','bannerSub','danger','modeTag','hint','lookArea','toast','homeBest','homeError',
  'startCamera','startXR','startDemo','pauseBtn','placement','placeArena','estimatedFloor','cancelXR','placeTitle',
  'placeHelp','xrAvailability','targetCue','trackingNotice','reloadProgress','attackNotice','combo','versionLabel',
- 'startStatus','drawMeter','drawText','fireLabel','impactText','drawHandle','aimZone','cancelDraw','recenterBtn',
- 'drawZone','threatLeft','threatRight','quickGuide','bossBar','bossFill','bossHpText','floatingLayer','fpsLockBtn','astraDock','astraBar','energyFill','energyText','astraActiveName','mantraBanner','astraVignette','dhyanaBtn','dhyanaFill','dhyanaVignette','boonModal','boonCards','skipBoon'
+ 'startStatus','drawMeter','drawText','fireLabel','impactText','aimZone','cancelDraw','recenterBtn','radarArc',
+ 'threatLeft','threatRight','quickGuide','bossBar','bossFill','bossHpText','floatingLayer','fpsLockBtn','astraDock','astraBar','energyFill','energyText','astraActiveName','mantraBanner','astraVignette','dhyanaBtn','dhyanaFill','dhyanaVignette','boonModal','boonCards','skipBoon'
 ].map(id=>[id,$(id)]));
 
 const settings={sound:true,vibration:true,autoReload:true,graphics:'auto',sensitivity:1.0};
@@ -39,14 +39,14 @@ function unlockSound(){sfx.unlock()}
 
 let best=0;try{const stored=Number(localStorage.getItem('rs-archery-best'));best=Number.isFinite(stored)&&stored>=0?Math.floor(stored):0}catch{}dom.homeBest.textContent=best;
 
-let renderer,canvasFallback=false,scene,view,world,blaster,flash,keyLight,lightningLight=null,astraFlyLight=null,combatFlashLight=null,combatFlashPower=0,arShadowFloor,brazierLights=[],brazierFireMat=null,emberPoints=null,horizonMesh=null,bloom=null,bloomAutoOff=false,stormSky=null,skyFlash=0,sparkPool=null;
+let renderer,canvasFallback=false,scene,view,world,blaster,flash,hemiLight=null,keyLight,lightningLight=null,astraFlyLight=null,combatFlashLight=null,combatFlashPower=0,arShadowFloor,brazierLights=[],brazierFireMat=null,emberPoints=null,horizonMesh=null,bloom=null,bloomAutoOff=false,stormSky=null,skyFlash=0,sparkPool=null;
 let effects=[],robots=[],stream=null,mode='demo',running=false,paused=false,starting=false,ended=false,run=newRun(),time=0,last=0,reloadAt=0,nextWave=0,hitUntil=0,bannerUntil=0,damageUntil=0,recoil=0,shotAt=-1,toastTimer=0;
 let yaw=0,pitch=0,orientation=null,orientationBase=null,cameraTouchFallback=false;
 let orientationStamp=0,xrSession=null,xrHitSource=null,xrHitPoint=null,xrPlacer=null,xrPlacementStarted=0,trackingReady=true;
 let heldFire=false,heldPointer=null,nextDamageTime=0,streak=0,bestStreak=0,qualityScale=1.25,qualityAt=0,avgFrame=.016,rawOrientation=null,activeReference=null,referenceReset=false,streamInterrupted=false,resumeBusy=false,graphicsLost=false,runGeneration=0;
 let bowInput=null,pendingShot=null,aimX=0,drawSource=null,xrPlacementPending=false,xrNativeSource=null,lastPointerAt=0;
 let bow,drawAt=0,arrows=[],fallen=[],embedded=[],enemyBolts=[],impactUntil=0,drawCue=false,gesture=null,impactAnchor=null,visualDraw=0,lastAim=null,aimAt=-1,drawReleaseAt=-1,nextFootstep=0;
-let baseFov=61,currentFov=61,fovPunch=0,shakePower=0,astraEnergy=MAX_ASTRA_ENERGY,selectedAstra='steel',dhyanaFocus=100,dhyanaActive=false,hitStopUntil=0,mods=defaultModifiers(),activeBoons=null,boonOpenAt=0;
+let baseFov=61,currentFov=61,fovPunch=0,shakePower=0,astraEnergy=MAX_ASTRA_ENERGY,selectedAstra='steel',dhyanaFocus=100,dhyanaActive=false,hitStopUntil=0,killCamUntil=0,perfectCuePlayed=false,lightSampleAt=0,lightCanvas=null,lightCtx=null,contactShadowTex=null,mods=defaultModifiers(),activeBoons=null,boonOpenAt=0;
 let wantDraw=null,rightDrag=null,multiKillCount=0,multiKillAt=0,lastReloadPct=-1,lastDhyanaPct=-1,lastDrawPct=-1,lastDangerOp='';
 const _v1=new T.Vector3(),_v2=new T.Vector3(),_v3=new T.Vector3(),_q1=new T.Quaternion(),_c1=new T.Color(),_c2=new T.Color(),_c3=new T.Color();
 const keysHeld=new Set();
@@ -55,9 +55,9 @@ const isPointerLocked=()=>document.pointerLockElement===dom.lookArea;
 const canDragAim=()=>manualAimAllowed(mode)||(mode==='camera'&&cameraTouchFallback);
 const bowHint=()=>canDragAim()?'HOLD · DRAG TO AIM · RELEASE TO SHOOT':'HOLD · TURN PHONE TO AIM · RELEASE TO SHOOT';
 
-const atlas=new Image();atlas.src="./assets/rakshas-animation.webp?v=8";
-const bowAtlas=new Image();bowAtlas.src='./assets/bow-animation.webp?v=8';
-const arenaArt=new Image();arenaArt.src='./assets/arena.webp';
+const atlas=new Image(),bowAtlas=new Image(),arenaArt=new Image();
+let fallbackArtLoaded=false;
+function ensureFallbackArt(){if(fallbackArtLoaded)return;fallbackArtLoaded=true;atlas.src="./assets/rakshas-animation.webp?v=8";bowAtlas.src='./assets/bow-animation.webp?v=8';arenaArt.src='./assets/arena.webp';}
 let arenaTexture=null,envRT=null;
 let monsterData=null;
 const monsterReady=loadMonster().then(data=>{monsterData=data;return data}).catch(error=>{console.error(error);return null});
@@ -165,7 +165,7 @@ function init(){
  scene.add(view);
 
  // Moonlit twilight hemisphere + crisp directional shadow key + cool moon rim + warm player torch fill
- scene.add(new T.HemisphereLight(0xd2e2fa,0x3a2a1e,1.1));
+ hemiLight=new T.HemisphereLight(0xd2e2fa,0x3a2a1e,1.1);scene.add(hemiLight);
  keyLight=new T.DirectionalLight(0xffe2be,2.55);
  keyLight.position.set(-5,11,6);
  keyLight.castShadow=settings.graphics!=='performance';
@@ -329,11 +329,65 @@ function makeWorld(){
 
 function makeBlaster(){bow=buildBow(view);blaster=bow.g;blaster.scale.setScalar(.70);flash=group(blaster,0,.018,-.5);flash.visible=false}
 
+function makeContactShadowTex(){
+ if(contactShadowTex||typeof document==='undefined')return contactShadowTex;
+ const c=document.createElement('canvas');c.width=c.height=128;
+ const ctx=c.getContext('2d');
+ if(!ctx)return null;
+ const g=ctx.createRadialGradient(64,64,6,64,64,60);
+ g.addColorStop(0,'rgba(0,0,0,0.72)');
+ g.addColorStop(0.45,'rgba(0,0,0,0.42)');
+ g.addColorStop(0.78,'rgba(0,0,0,0.14)');
+ g.addColorStop(1,'rgba(0,0,0,0)');
+ ctx.fillStyle=g;ctx.fillRect(0,0,128,128);
+ contactShadowTex=new T.CanvasTexture(c);
+ return contactShadowTex;
+}
+
+function spawnSummonPortal(x,z,isBoss=false){
+ if(canvasFallback)return;
+ const grp=new T.Group();
+ const col=isBoss?0xff4418:0xff942e;
+ const ringMat=new T.MeshBasicMaterial({color:col,transparent:true,opacity:.92,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending});
+ const coreMat=new T.MeshBasicMaterial({color:isBoss?0x3a0804:0x220c06,transparent:true,opacity:.78,side:T.DoubleSide,depthWrite:false});
+ const rad=isBoss?1.05:.76;
+ const ring=new T.Mesh(geometry('RingGeometry',[rad*.72,rad,32]),ringMat);
+ ring.rotation.x=-Math.PI/2;grp.add(ring);
+ const core=new T.Mesh(geometry('CircleGeometry',[rad*.72,28]),coreMat);
+ core.rotation.x=-Math.PI/2;core.position.y=-.005;grp.add(core);
+ grp.position.set(x,arenaFloor+.025,z);
+ scene.add(grp);
+ effects.push({obj:grp,sharedGeometry:true,mats:[ringMat,coreMat],life:.95,max:.95,portal:true});
+ makeBurst(new T.Vector3(x,arenaFloor+.14,z),col,isBoss?20:10,isBoss?3.2:2.1);
+}
+
+function sampleCameraRoomLight(){
+ if(mode!=='camera'||!hemiLight||!keyLight||canvasFallback)return;
+ if(time<lightSampleAt||!dom.camera?.videoWidth||dom.camera.readyState<2)return;
+ lightSampleAt=time+.45;
+ try{
+  if(!lightCanvas&&typeof document!=='undefined'){
+   lightCanvas=document.createElement('canvas');lightCanvas.width=16;lightCanvas.height=16;
+   lightCtx=lightCanvas.getContext('2d',{willReadFrequently:true});
+  }
+  if(!lightCtx)return;
+  lightCtx.drawImage(dom.camera,0,0,16,16);
+  const data=lightCtx.getImageData(0,0,16,16).data;
+  const est=estimateRoomLight(data);
+  _c1.setRGB(est.r,est.g,est.b);
+  hemiLight.color.lerp(_c1,.35);
+  hemiLight.intensity=smooth(hemiLight.intensity,est.intensity,.45,4);
+  keyLight.color.lerp(_c1,.25);
+  keyLight.intensity=smooth(keyLight.intensity,1.65+est.luma*1.25,.45,4);
+ }catch{}
+}
+
 function robotModel(wave,slot){
  const {kind}=slot,actor=createMonster(scene,kind,monsterData),{g,hitMeshes}=actor;
  const arScale=mode!=='demo'?1.36:(view?.aspect<1?1.16:1.06);
  const scale=(kind==='boss'?1.28:1)*arScale;g.scale.setScalar(scale);
- const shadow=mesh(g,'CircleGeometry',[.50,32],new T.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.38,depthWrite:false}),0,-.72,0,-Math.PI/2);shadow.scale.y=.78;
+ const shTex=makeContactShadowTex();
+ const shadow=mesh(g,'CircleGeometry',[.68,32],new T.MeshBasicMaterial({color:0x000000,map:shTex||null,transparent:true,opacity:shTex?.88:.42,depthWrite:false}),0,-.72,0,-Math.PI/2);shadow.scale.y=.84;
  const bar=group(g,0,1.35,0);
  const frame=mesh(bar,'PlaneGeometry',[.72,.075],new T.MeshBasicMaterial({color:0xc89b5a,transparent:true,opacity:.65,depthTest:false}),0,0,-.002);frame.renderOrder=4;
  const bg=mesh(bar,'PlaneGeometry',[.68,.052],new T.MeshBasicMaterial({color:0x17100a,depthTest:false}));bg.renderOrder=5;
@@ -342,7 +396,7 @@ function robotModel(wave,slot){
  const wpn=buildRakshasWeapon(kind,actor);
  const weaponFlare=wpn.weaponFlare;
  const hp=wave===1?3:Math.max(3,robotHealth(wave,kind)*3);
- const r={...slot,g,actor,shadow,bar,fill,chargeRing,weaponFlare,weaponMain:wpn.mainWeapon,weaponOff:wpn.offWeapon,droppedWeapons:[],weaponGeos:wpn.geometries,weaponMats:wpn.materials,scale,hp,maxHp:hp,attackAt:null,flash:0,radius:1.35*scale,hitMeshes,limpUntil:0,staggerUntil:0,burnUntil:0,burnTick:0,stunUntil:0,galeUntil:0,hitPart:'',walkCycle:slot.phase,poseState:{cycle:0,walk:0,attack:0,hit:0},ownedMaterials:[shadow.material,frame.material,bg.material,fill.material,chargeRing.material,...wpn.materials,...actor.materials]};
+ const r={...slot,g,actor,shadow,bar,fill,chargeRing,weaponFlare,weaponMain:wpn.mainWeapon,weaponOff:wpn.offWeapon,droppedWeapons:[],shieldHp:kind==='guard'?3:0,bossPhase:1,weaponGeos:wpn.geometries,weaponMats:wpn.materials,scale,hp,maxHp:hp,attackAt:null,flash:0,radius:1.35*scale,hitMeshes,limpUntil:0,staggerUntil:0,burnUntil:0,burnTick:0,stunUntil:0,galeUntil:0,hitPart:'',walkCycle:slot.phase,poseState:{cycle:0,walk:0,attack:0,hit:0},ownedMaterials:[shadow.material,frame.material,bg.material,fill.material,chargeRing.material,...wpn.materials,...actor.materials]};
  for(const m of hitMeshes)m.userData.robot=r;
  return r;
 }
@@ -389,9 +443,13 @@ function killRobot(r,point,zone='body',color=0xff7b29){
   });
  }
  fallen.push(r);robots=robots.filter(x=>x!==r);noteMultiKill();saveBest();
+ if(!robots.length||isBoss){
+  killCamUntil=Math.max(killCamUntil,performance.now()+(isBoss?780:560));
+  fovPunch=Math.max(fovPunch,isBoss?3.8:2.4);
+ }
  if(!robots.length)scheduleWaveClear();
 }
-function discardEffect(e){scene.remove(e.obj);if(!e.sharedGeometry)e.obj.geometry?.dispose();e.obj.material?.dispose();if(e.mats)for(const m of e.mats)m.dispose()}
+function discardEffect(e){if(!e?.obj)return;scene.remove(e.obj);if(!e.sharedGeometry)e.obj.geometry?.dispose?.();if(e.obj.material&&typeof e.obj.material.dispose==='function')e.obj.material.dispose();if(e.mats)for(const m of e.mats)m?.dispose?.()}
 function clearRobots(){
  for(const r of robots)discardRobot(r);robots=[];
  for(const e of effects)discardEffect(e);effects=[];
@@ -414,12 +472,13 @@ function spawnWave(){
   const r=robotModel(run.wave,slot);
   r.g.position.copy(worldRobotPose(arenaOrigin,r.angle,r.dist,arenaFloor+r.scale*.74));
   r.g.rotation.y=Math.atan2(arenaOrigin.x-r.g.position.x,arenaOrigin.z-r.g.position.z);
-  r.prevAngle=r.angle;r.groundCorr=0;
+  r.prevAngle=r.angle;r.groundCorr=0;r.spawnAt=time;
+  spawnSummonPortal(r.g.position.x,r.g.position.z,r.kind==='boss');
   robots.push(r);
  }
  const boss=robots.some(r=>r.kind==='boss');
  banner(boss?'BOSS WAVE '+run.wave:'WAVE '+run.wave,boss?'Obsidian King approaches · Aim for the head':run.wave===1?'First Hunt · Draw & release to strike':'Defeat '+n+' rakshas',run.wave===1?2.1:2.2);
- dom.quickGuide.hidden=true;
+ if(dom.quickGuide)dom.quickGuide.hidden=true;
  updateHud();
 }
 
@@ -430,6 +489,8 @@ function updateBossHud(){
   const pct=Math.max(0,Math.min(100,(boss.hp/boss.maxHp)*100));
   dom.bossFill.style.width=pct+'%';
   dom.bossHpText.textContent=boss.hp+' / '+boss.maxHp;
+  const bt=dom.bossBar.querySelector('.boss-title');
+  if(bt)bt.textContent=boss.bossPhase===3?'OBSIDIAN KING · ENRAGED':boss.bossPhase===2?'OBSIDIAN KING · WRATH':'OBSIDIAN KING';
  }
 }
 
@@ -517,15 +578,15 @@ function rayHit(x=aimX){
 }
 
 function spawnFloatingText(worldPos,text,cls=''){
- const value=text.match(/[+−-]?\d+(?:\.\d+)?(?=\D*$)/)?.[0];
- if(!value||dom.floatingLayer.childElementCount>=3)return;
+ const label=String(text||'').match(/[+−-]?\d+(?:\.\d+)?(?=\D*$)/)?.[0]||(text==='BLOCKED'?'◇':'');
+ if(!label||dom.floatingLayer.childElementCount>=3)return;
  const camP=worldPos.clone().applyMatrix4(view.matrixWorldInverse);
  if(camP.z>=-.05)return;
  const v=worldPos.clone().project(view);
  if(Math.abs(v.x)>1.1||Math.abs(v.y)>1.1)return;
  const el=document.createElement('div');
  el.className='float-dmg'+(cls?' '+cls:'');
- el.textContent=value;
+ el.textContent=label;
  el.style.left=Math.min(88,Math.max(12,(v.x+1)*50))+'%';
  el.style.top=Math.min(84,Math.max(14,(1-v.y)*50))+'%';
  dom.floatingLayer.appendChild(el);
@@ -643,6 +704,7 @@ function spawnEnemyProjectile(from,to,kind,amount,delay=0){
  // Readable 0.95s–1.48s flight time with arched trajectory so weapon silhouette is clearly legible & parryable!
  const duration=(isArrow?.92:isBoss?1.22:1.06)+Math.min(.44,dist*.048);
  const arc=isArrow?.42:isBoss?.34:.32;
+ while(enemyBolts.length>=12)discardEnemyBolt(enemyBolts.shift());
  enemyBolts.push({obj:grp,proj,mats:proj.mats,color:proj.coreColor,from:from.clone(),to:to.clone(),arc,start:time+delay,duration,amount,sparkAt:0});
 }
 function sendEnemyBolt(r,amount){
@@ -654,8 +716,12 @@ function sendEnemyBolt(r,amount){
   // Obsidian King fires a staggered 3-spear Hellfire Volley!
   const right=new T.Vector3(1,0,0).applyQuaternion(view.quaternion);
   spawnEnemyProjectile(from,to,'boss',Math.max(4,Math.round(amount*.6)),0);
-  spawnEnemyProjectile(from.clone().addScaledVector(right,.45),to.clone().addScaledVector(right,.18),'boss',Math.max(4,Math.round(amount*.5)),.16);
-  spawnEnemyProjectile(from.clone().addScaledVector(right,-.45),to.clone().addScaledVector(right,-.18),'boss',Math.max(4,Math.round(amount*.5)),.32);
+  spawnEnemyProjectile(from.clone().addScaledVector(right,.45),to.clone().addScaledVector(right,.18),'boss',Math.max(4,Math.round(amount*.5)),.15);
+  spawnEnemyProjectile(from.clone().addScaledVector(right,-.45),to.clone().addScaledVector(right,-.18),'boss',Math.max(4,Math.round(amount*.5)),.30);
+  if(r.bossPhase>=3){
+   spawnEnemyProjectile(from.clone().addScaledVector(right,.75),to.clone().addScaledVector(right,.30),'boss',Math.max(3,Math.round(amount*.4)),.44);
+   spawnEnemyProjectile(from.clone().addScaledVector(right,-.75),to.clone().addScaledVector(right,-.30),'boss',Math.max(3,Math.round(amount*.4)),.56);
+  }
   sound('shot_agni',1);
  }else{
   spawnEnemyProjectile(from,to,r.kind,amount,0);
@@ -701,7 +767,6 @@ function advanceEnemyBolts(dt=.016){
 }
 
 function drawFraction(){return heldFire?gestureCharge(gesture,((performance.now()-drawAt)/1000)*mods.drawSpeedMult):0}
-function drawPower(){const d=releaseDecision(drawFraction());return d.shoot?d.power:0}
 
 function startDraw(pointer=null,x=0,y=0,kind='pad',source='pointer'){
  if(!running||paused||ended||!trackingReady||heldFire)return false;
@@ -711,7 +776,7 @@ function startDraw(pointer=null,x=0,y=0,kind='pad',source='pointer'){
   return false;
  }
  wantDraw=null;
- unlockSound();heldFire=true;heldPointer=pointer;drawSource=source;drawAt=performance.now();
+ unlockSound();heldFire=true;heldPointer=pointer;drawSource=source;drawAt=performance.now();perfectCuePlayed=false;
  gesture=pointer===null||source==='xr'||source==='mouse-right'||source==='fps-left'?null:beginGesture(x,y,window.innerWidth,window.innerHeight,kind);aimX=0;
  drawCue=false;dom.quickGuide.hidden=true;dom.cancelDraw.hidden=false;sound('draw');vibrate(7);
  const curAstra=activeAstra();
@@ -727,7 +792,7 @@ function startDraw(pointer=null,x=0,y=0,kind='pad',source='pointer'){
    dom.astraVignette.classList.add('active');
   }
  }
- dom.fire.classList.add('drawing');dom.drawHandle.classList.add('drawing');dom.fireLabel.textContent='RELEASE';
+ dom.fire.classList.add('drawing');dom.fireLabel.textContent='RELEASE';
  return true;
 }
 
@@ -770,16 +835,15 @@ function updateBowLayout(fraction,reloadBob=0){
  const swayX=Math.sin(time*1.35)*.005*steadiness;
  const swayY=Math.sin(time*2.7)*.0035*steadiness;
  const portrait=view.aspect<1;
- const xBase=portrait?(.66-.14*fraction):(.34-.08*fraction);
- const yBase=portrait?(.60-.10*fraction):(.42-.12*fraction);
+ const xBase=portrait?(.16-.08*fraction):(.26-.08*fraction);
+ const yBase=portrait?(.66-.08*fraction):(.44-.10*fraction);
  blaster.position.set(-halfW*xBase+aimX*halfW*.16+swayX,-halfH*yBase-reloadBob+swayY+recoil*.045,-depth+recoil*.20);
- blaster.rotation.z=-(portrait?(.14+.08*fraction):(.06+.12*fraction))+aimX*.08;
- blaster.scale.setScalar(portrait?Math.min(.60,halfH*.74,halfW*1.46):Math.min(.78,halfH*.90));
+ blaster.rotation.z=-(portrait?(.08+.05*fraction):(.06+.10*fraction))+aimX*.08;
+ blaster.scale.setScalar(portrait?Math.min(.54,halfH*.68,halfW*1.32):Math.min(.78,halfH*.90));
 }
 
 function fallbackBowLayout(w,h,f){const size=Math.min(h,w*1.42),x=(w-size)/2-(w-size)*.15+(w<h?w*.12:0)+aimX*w*.22,y=h-size+recoil*h*.08;return {size,x,y,angle:-aimX*.26}}
 
-function updateStringHandle(){dom.drawHandle.hidden=true}
 
 const FORWARD=new T.Vector3(0,0,-1);
 function poseBowCharge(fraction,target=null,ready=true){
@@ -883,7 +947,11 @@ function scheduleWaveClear(){
  sound('waveclear');
  astraEnergy=gainAstraEnergy(astraEnergy,(isBossWave?40:30)*mods.energyGainMult);
  run.health=Math.min(mods.maxHealth,run.health+(isBossWave?25:15));
- banner(isBossWave?'OBSIDIAN KING VANQUISHED!':'WAVE '+run.wave+' CLEARED',isBossWave?'Divine Blessing unlocked · +25 health':'+15 health · +30 Tapasya · Next assault incoming',isBossWave?2.2:1.5);
+ run.ammo=MAX_AMMO+mods.bonusAmmo;run.reloading=false;reloadAt=0;
+ for(const b of enemyBolts){makeBurst(b.obj.position,0xffe08a,10,3.2);discardEnemyBolt(b)}
+ enemyBolts=[];
+ banner(isBossWave?'OBSIDIAN KING VANQUISHED!':'WAVE '+run.wave+' CLEARED',isBossWave?'Divine Blessing unlocked · +25 health':'+15 health · Full quiver · Next assault incoming',isBossWave?2.2:1.5);
+ updateHud();
 }
 function skipBoon(){
  if(!activeBoons)return;
@@ -964,6 +1032,8 @@ function damageRobotExtra(r,amount,point,label,cls,color){
  r.fill.scale.x=Math.max(.01,r.hp/r.maxHp);r.fill.position.x=-.33*(1-r.hp/r.maxHp);
  makeBurst(point,color,12,3.6);
  spawnFloatingText(point,label+' -'+dealt,cls);
+ for(const phase of pendingBossPhases(r))triggerBossPhaseShift(r,phase);
+ if(r.kind==='boss')updateBossHud();
  if(r.hp<=0){
   recordHit(run,true);
   astraEnergy=gainAstraEnergy(astraEnergy,14);
@@ -1089,15 +1159,16 @@ function triggerAstraEffect(astra,point,primaryRobot,preState=null){
  }
 }
 
-function fire(power=.24,targetPoint=null){
+function fire(power=.24,targetPoint=null,perfect=false){
  if(!running||paused||ended||!trackingReady||time-shotAt<REFIT_TIME||!consumeShot(run))return false;
  const spend=spendAstraEnergy(astraEnergy,selectedAstra);
  astraEnergy=spend.energy;
  const astra=spend.astra;
  if(spend.fellBack){selectedAstra='steel'}
  const start=bow.arrow.getWorldPosition(new T.Vector3());
+ const speedScale=astra.speedMult*(perfect?1.25:1);
  const direction=targetPoint
-  ? ballisticDirection(start,targetPoint,power,GRAVITY,astra.speedMult)
+  ? ballisticDirection(start,targetPoint,power,GRAVITY,speedScale)
   : FORWARD.clone().applyQuaternion(bow.arrow.getWorldQuaternion(new T.Quaternion())).normalize();
  const isElem=astra.id!=='steel';
  shotAt=time;drawReleaseAt=time;recoil=astra.id==='brahma'?.32:(.18+power*.10);visualDraw=0;
@@ -1122,7 +1193,8 @@ function fire(power=.24,targetPoint=null){
   spawnPooledSpark(start,isElem?astra.color:0xffe4a8,sv,.18+Math.random()*.10,isElem?.95:.62,1.6);
  }
  pulseCombatLight(start,isElem?astra.color:0xffd27a,isElem?5.2:2.8);
- arrows.push({obj,trail,astra,velocity:direction.multiplyScalar(arrowSpeed(power)*astra.speedMult),life:2.4,power,spin:0,sparkAt:0,hitSet:new Set()});
+ if(perfect){fovPunch=Math.max(fovPunch,2.6);pulseCombatLight(start,0xffe478,5.6)}
+ arrows.push({obj,trail,astra,perfect,velocity:direction.multiplyScalar(arrowSpeed(power)*speedScale),life:2.4,power,spin:0,sparkAt:0,hitSet:new Set()});
  if(run.ammo===0&&settings.autoReload)reload();
  updateHud();
  return true;
@@ -1130,10 +1202,12 @@ function fire(power=.24,targetPoint=null){
 
 function releaseDraw(){
  if(!heldFire)return;
+ const elapsed=(performance.now()-drawAt)/1000;
+ const perfect=isPerfectDraw(elapsed,mods.drawSpeedMult);
  const f=drawFraction(),decision=releaseDecision(f),offset=aimX;
  clearDrawUI();
  if(!decision.shoot){dom.drawText.textContent='HOLD A MOMENT, THEN RELEASE';return}
- pendingShot={fraction:f,power:decision.power,aim:offset};
+ pendingShot={fraction:f,power:perfect?1:decision.power,aim:offset,perfect};
 }
 
 function commitPendingShot(){
@@ -1143,7 +1217,7 @@ function commitPendingShot(){
  aimX=shot.aim;updateAimDisplay();updateBowLayout(shot.fraction);
  const hit=rayHit(shot.aim);
  poseBowCharge(shot.fraction,hit,true);
- const fired=fire(shot.power,hit.point);
+ const fired=fire(shot.power,hit.point,!!shot.perfect);
  aimX=0;updateAimDisplay();lastAim=null;return fired;
 }
 
@@ -1153,12 +1227,68 @@ function addImpactRing(point,color){
  effects.push({obj:m,sharedGeometry:true,life:.36,max:.36,ring:true});
 }
 
-function impact(hit,power,astra=getAstra('steel')){
+function shatterGuardShield(r,point){
+ r.shieldHp=0;
+ r.staggerUntil=Math.max(r.staggerUntil,time+1.45);
+ run.score+=35;astraEnergy=gainAstraEnergy(astraEnergy,18*mods.energyGainMult);
+ triggerHitStop(50);fovPunch=Math.max(fovPunch,2.2);shakePower=Math.max(shakePower,.020);
+ pulseCombatLight(point,0xc896ff,8.0);
+ makeBurst(point,0xd4a45a,28,5.5);addImpactRing(point,0xcaa0ff);
+ spawnFloatingText(point.clone().add(new T.Vector3(0,.35,0)),'🛡 SHIELD BREAK +35','crit');
+ sound('parry');vibrate([16,20,26]);
+ if(r.weaponOff&&r.weaponOff.parent){
+  scene.attach(r.weaponOff);
+  effects.push({obj:r.weaponOff,sharedGeometry:true,life:1.1,max:1.1,vel:new T.Vector3(-1.8,2.6,1.2)});
+  r.weaponOff=null;
+ }
+}
+
+function triggerBossPhaseShift(r,newPhase){
+ r.bossPhase=newPhase;
+ const bp=r.g.position.clone();
+ r.staggerUntil=Math.max(r.staggerUntil,time+.85);
+ shakePower=Math.max(shakePower,.038);fovPunch=Math.max(fovPunch,3.0);
+ pulseCombatLight(bp,newPhase===3?0xff2a10:0xff7820,10.5);
+ spawnShockwave(new T.Vector3(bp.x,arenaFloor+.1,bp.z),newPhase===3?0xff3418:0xff9030,5.2,.55,true);
+ makeBurst(bp.clone().add(new T.Vector3(0,.6,0)),newPhase===3?0xff3818:0xffa038,34,6.2);
+ sound('shot_brahma',.9);vibrate([24,20,36]);
+ if(newPhase===2){
+  r.speed=Math.max(r.speed,1.02);
+  // Summon 2 agile Asura Scouts flanking the Obsidian King via dimensional portals!
+  for(const side of [-1,1]){
+   if(robots.length>=6)break;
+   const slot={kind:'scout',baseAngle:r.angle+side*.58,angle:r.angle+side*.58,dist:Math.max(3.4,r.dist-.35),minRadius:2.3,phase:Math.random()*6.28,speed:1.42};
+   const m=robotModel(run.wave,slot);
+   m.hp=Math.max(2,Math.round(m.hp*.65));m.maxHp=m.hp;
+   m.g.position.copy(worldRobotPose(arenaOrigin,m.angle,m.dist,arenaFloor+m.scale*.74));
+   m.g.rotation.y=Math.atan2(arenaOrigin.x-m.g.position.x,arenaOrigin.z-m.g.position.z);
+   m.prevAngle=m.angle;m.groundCorr=0;m.spawnAt=time;
+   spawnSummonPortal(m.g.position.x,m.g.position.z,false);
+   robots.push(m);
+  }
+ }else if(newPhase===3){
+  r.speed=Math.max(r.speed,1.22);
+  if(r.attackAt!==null)r.attackAt=Math.min(r.attackAt,time+1.1);
+ }
+}
+
+function impact(hit,power,astra=getAstra('steel'),perfect=false){
  const {robot:r,point,zone='body',part='torso',object}=hit;if(!r||r.hp<=0)return;
  const isElem=astra&&astra.id!=='steel';
+ const sh=resolveShieldHit(r,zone,astra?.id||'steel',perfect,time<r.staggerUntil||time<r.stunUntil);
+ if(sh.blocked){
+  r.shieldHp=sh.remaining;
+  makeBurst(point,0xffd278,16,4.2);addImpactRing(point,0xe0b870);
+  pulseCombatLight(point,0xffc864,4.5);
+  spawnFloatingText(point,'BLOCKED','limb');
+  sound('parry',.65);vibrate(14);
+  return {blocked:true};
+ }
+ if(sh.shattered)shatterGuardShield(r,point);
  const preState={burning:time<r.burnUntil,stunned:time<r.stunUntil,gale:time<r.galeUntil};
  const critical=zone==='head';
- const amount=zoneDamage(power,zone)+(astra?.bonusDamage||0)+mods.bonusDamage+(critical?mods.bonusCritDamage:0),dealt=Math.min(amount,r.hp);
+ const amount=zoneDamage(power,zone)+(perfect?1:0)+(astra?.bonusDamage||0)+mods.bonusDamage+(critical?mods.bonusCritDamage:0),dealt=Math.min(amount,r.hp);
+ if(perfect){run.score+=15;r.staggerUntil=Math.max(r.staggerUntil,time+.75)}
  if(critical){triggerHitStop(55);fovPunch=Math.max(fovPunch,2.2)}
  r.hp=Math.max(0,r.hp-amount);r.flash=.34;r.hitPart=part;
  if(zone==='leg')r.limpUntil=time+1.35;
@@ -1177,7 +1307,7 @@ function impact(hit,power,astra=getAstra('steel')){
  makeBurst(point,color,critical?24:14,critical?5.2:3.8);
  addImpactRing(point,color);
  if(critical)makeBurst(point.clone().add(new T.Vector3(0,.06,0)),0xffd66a,12,3.4);
- const popLabel=isElem?(astra.icon+' '+astra.shortName+' -'+dealt+(critical?' CRIT!':'')):(critical?'-'+dealt+' CRIT!':'-'+dealt);
+ const popLabel=perfect?('KRITIKA -'+dealt+(critical?' CRIT!':'')):isElem?(astra.icon+' '+astra.shortName+' -'+dealt+(critical?' CRIT!':'')):(critical?'-'+dealt+' CRIT!':'-'+dealt);
  spawnFloatingText(point,popLabel,isElem?astra.id:(critical?'crit':''));
  hitUntil=time+.34;impactUntil=time+.90;
  impactAnchor={object:object||r.g,local:(object||r.g).worldToLocal(point.clone()),fallback:point.clone(),robot:r};
@@ -1185,6 +1315,7 @@ function impact(hit,power,astra=getAstra('steel')){
  dom.impactText.dataset.zone=zone;dom.hitmark.dataset.zone=zone;dom.hitmark.hidden=false;
  sound(critical?'critical':zone==='body'?'hit':'limb');
  vibrate(critical?[16,24,24]:20);
+ for(const phase of pendingBossPhases(r))triggerBossPhaseShift(r,phase);
  if(r.hp<=0){
   astraEnergy=gainAstraEnergy(astraEnergy,14);
   killRobot(r,point,zone,isElem?astra.color:0xff7b29);
@@ -1240,16 +1371,20 @@ function advanceArrows(dt){
    const dir=a.velocity.clone().normalize();
    if(astra.pierce){
     a.hitSet.add(hit.robot);
-    impact(hit,a.power,astra);
+    impact(hit,a.power,astra,!!a.perfect);
    }else{
-    a.obj.position.copy(hit.point).addScaledVector(dir,.10);
-    a.obj.updateMatrixWorld(true);
-    if(hit.object){
-     hit.object.attach(a.obj);
-     embedded.push({obj:a.obj,robot:hit.robot,until:time+1.8,stuckAt:time,baseQuat:a.obj.quaternion.clone()});
-     while(embedded.length>24)embedded.shift().obj.removeFromParent();
-    }else a.obj.removeFromParent();
-    impact(hit,a.power,astra);
+    const hitRes=impact(hit,a.power,astra,!!a.perfect);
+    if(hitRes?.blocked){
+     a.obj.removeFromParent();
+    }else{
+     a.obj.position.copy(hit.point).addScaledVector(dir,.10);
+     a.obj.updateMatrixWorld(true);
+     if(hit.object){
+      hit.object.attach(a.obj);
+      embedded.push({obj:a.obj,robot:hit.robot,until:time+1.8,stuckAt:time,baseQuat:a.obj.quaternion.clone()});
+      while(embedded.length>24)embedded.shift().obj.removeFromParent();
+     }else a.obj.removeFromParent();
+    }
     disposeArrowTrail(a.trail);arrows.splice(i,1);continue;
    }
   }
@@ -1297,12 +1432,11 @@ function reload(){
 }
 
 function clearDrawUI(){
- heldFire=false;heldPointer=null;gesture=null;drawSource=null;xrNativeSource=null;
+ heldFire=false;heldPointer=null;gesture=null;drawSource=null;xrNativeSource=null;perfectCuePlayed=false;dom.aim.classList.remove('perfect');
  aimX=0;updateAimDisplay();updateCrosshairCharge(0);drawCue=false;
  sfx.stopAstraDraw();
  if(dom.mantraBanner)dom.mantraBanner.hidden=true;
  if(dom.astraVignette)dom.astraVignette.classList.remove('active');
- dom.drawHandle.classList.remove('drawing','charged');
  dom.fire.classList.remove('drawing','charged');
  dom.cancelDraw.hidden=true;dom.fireLabel.textContent='DRAW';
  dom.drawMeter.style.width='0%';dom.drawText.textContent=bowHint();
@@ -1353,7 +1487,7 @@ async function requestMotion(){
 
 function setTrackingReady(ready){
  if(trackingReady===ready)return;
- trackingReady=ready;if(!ready){stopHeldFire();dom.drawHandle.hidden=true}
+ trackingReady=ready;if(!ready)stopHeldFire();
  dom.trackingNotice.hidden=ready||!running;dom.trackingNotice.textContent='Tracking lost · move slowly';
  if(running)updateHud();
 }
@@ -1363,19 +1497,37 @@ function updateTargetCue(){
  dom.targetCue.textContent=({'TURN LEFT':'‹','TURN RIGHT':'›','LOOK UP':'↑','LOOK DOWN':'↓'})[cue]||'';
  dom.targetCue.dataset.direction=cue.toLowerCase().split(' ').at(-1)||'';
  dom.targetCue.setAttribute('aria-label',cue);dom.targetCue.hidden=!cue;
-}
-
-function updateThreats(){
- let left=0,right=0;
- for(const r of robots){
-  _v1.copy(r.g.position);_v1.y+=.36;
-  _v2.copy(_v1).applyMatrix4(view.matrixWorldInverse);
-  _v1.project(view);
-  if(_v2.z<0&&Math.abs(_v1.x)<=.95&&Math.abs(_v1.y)<=.95)continue;
-  if(_v2.x<0)left++;else right++;
+ if(dom.radarArc){
+  let nearestOff=null,bestDist=Infinity;
+  for(const r of robots){
+   if(r.hp<=0||!r.g.visible)continue;
+   const info=offscreenRadarAngle(view,r.g.position.clone().add(new T.Vector3(0,.35,0)));
+   if(info.offscreen){
+    const d=r.g.position.distanceTo(view.position);
+    const urgent=r.attackAt!==null&&r.attackAt-time<=.8;
+    const score=urgent?d*.35:d;
+    if(score<bestDist){bestDist=score;nearestOff={...info,urgent}}
+   }
+  }
+  dom.radarArc.hidden=!nearestOff;
+  if(nearestOff){
+   dom.radarArc.style.transform=`rotate(${nearestOff.angleDeg.toFixed(1)}deg)`;
+   dom.radarArc.classList.toggle('urgent',nearestOff.urgent);
+   dom.targetCue.hidden=true;
+  }
+  if(dom.threatLeft&&dom.threatRight){
+   let warnL=false,warnR=false;
+   for(const b of enemyBolts){
+    if(!b.obj?.visible)continue;
+    _v1.copy(b.obj.position).applyMatrix4(view.matrixWorldInverse);
+    if(_v1.x<-.35)warnL=true;
+    if(_v1.x>.35)warnR=true;
+   }
+   dom.threatLeft.hidden=!warnL;dom.threatRight.hidden=!warnR;
+   dom.threatLeft.classList.toggle('active',warnL);
+   dom.threatRight.classList.toggle('active',warnR);
+  }
  }
- dom.threatLeft.hidden=left===0;dom.threatRight.hidden=right===0;
- dom.threatLeft.textContent=left?'‹ '+left:'';dom.threatRight.textContent=right?right+' ›':'';
 }
 
 function setMenuBusy(busy,message='Starting…'){
@@ -1496,7 +1648,7 @@ async function placeXR(estimated=false){
 }
 
 dom.placeArena.onclick=()=>placeXR(false);dom.estimatedFloor.onclick=()=>placeXR(true);dom.cancelXR.onclick=()=>xrSession?.end();
-app.addEventListener('beforexrselect',e=>{if(e.target?.closest?.('button,#drawZone,#lookArea,.modal'))e.preventDefault()});
+app.addEventListener('beforexrselect',e=>{if(e.target?.closest?.('button,#lookArea,.modal'))e.preventDefault()});
 checkXR();
 
 function renderCanvas(ctx,canvas){
@@ -1563,7 +1715,8 @@ function tick(now,frame=null){
  if(dom.dhyanaFill&&dhPct!==lastDhyanaPct){lastDhyanaPct=dhPct;dom.dhyanaFill.style.width=dhPct+'%'}
  if(dom.dhyanaBtn)dom.dhyanaBtn.classList.toggle('recharging',dhyanaFocus<=8&&!dhyanaActive);
  const hitFrozen=performance.now()<hitStopUntil;
- const dt=hitFrozen?0:(dhyanaActive?realDt*.35:realDt);
+ const inKillCam=performance.now()<killCamUntil;
+ const dt=hitFrozen?0:(inKillCam?realDt*.26:(dhyanaActive?realDt*.35:realDt));
  time+=dt;
  if(boonOpenAt&&time>=boonOpenAt&&!robots.length&&!activeBoons){boonOpenAt=0;renderFrame();openBoonPicker();return}
  shakePower=Math.max(0,shakePower-dt*.14);
@@ -1626,6 +1779,14 @@ function tick(now,frame=null){
  const chargePercent=Math.round(fraction*100);
  updateBowLayout(visualDraw,bp);
  updateCrosshairCharge(heldFire?fraction:0);
+ const drawElapsed=heldFire?(performance.now()-drawAt)/1000:0;
+ const inPerfect=heldFire&&isPerfectDraw(drawElapsed,mods.drawSpeedMult);
+ dom.aim.classList.toggle('perfect',inPerfect);
+ if(inPerfect&&!perfectCuePlayed){perfectCuePlayed=true;vibrate(14);sound('astra_select',.45)}
+ sampleCameraRoomLight();
+ const bossLive=robots.some(r=>r.kind==='boss'&&r.hp>0);
+ sfx.stepBattlePulse(realDt,robots.length?(bossLive?2:1):0,dhyanaActive||inKillCam);
+ while(effects.length>48){const oldFx=effects.shift();discardEffect(oldFx)}
  const state=nextChargeState({held:heldFire,ammo:run.ammo,reloading:run.reloading,ready:readyToNock,tracking:trackingReady,cooldown:!readyToNock});
  if(chargePercent!==lastDrawPct){lastDrawPct=chargePercent;dom.drawMeter.style.width=chargePercent+'%'}
  const drawText=state==='drawing'?(chargePercent>=99?'READY · RELEASE TO SHOOT':chargePercent+'% · KEEP HOLDING'):state==='nocking'?'READYING NEXT ARROW':state==='reloading'?'REFILLING · HOLD TO READY NEXT SHOT':state==='empty'?'TAP REFILL':isPointerLocked()?'HOLD LEFT-CLICK · AIM · RELEASE':bowHint();
@@ -1726,7 +1887,11 @@ function tick(now,frame=null){
   const moveScale=stunned?0:staggered?.13:slowed?.45:1;
   r.motionClock=(r.motionClock||0)+dt*moveScale;
   const prevDist=r.dist,prevAngle=r.angle;
-  const atRing=updatePatrol(r,r.motionClock,dt*moveScale,run.wave);
+  const archetypeBoost=r.kind==='drone'&&r.dist<4.6&&time>=r.limpUntil?1.32:1;
+  const atRing=updatePatrol(r,r.motionClock,dt*moveScale*archetypeBoost,run.wave);
+  if(r.kind==='scout'&&time>=r.stunUntil&&time>=r.staggerUntil){
+   r.angle+=Math.sin(time*2.6+r.phase)*.045*dt*moveScale;
+  }
   const moved=Math.hypot(prevDist-r.dist,(prevAngle-r.angle)*r.dist);
   const targetWalk=atRing?.28*moveScale:moveScale;
   r.walkBlend=(r.walkBlend??targetWalk)+(targetWalk-(r.walkBlend??targetWalk))*(1-Math.exp(-dt*11));
@@ -1741,10 +1906,12 @@ function tick(now,frame=null){
   r.footPhase=footPhase;
   const bob=Math.abs(Math.sin(r.walkCycle))*.055*walk*r.scale;
   const baseH=r.scale*.74;
-  p.copy(worldRobotPose(arenaOrigin,r.angle,r.dist,arenaFloor+baseH+bob));
-  r.shadow.position.y=-.74-bob/r.scale;r.chargeRing.position.y=-.72-bob/r.scale;
+  const emerge=r.spawnAt!==undefined?Math.min(1,Math.max(0,(time-r.spawnAt)/.58)):1;
+  const emergeDrop=(1-emerge)*(1-emerge)*.85*r.scale;
+  p.copy(worldRobotPose(arenaOrigin,r.angle,r.dist,arenaFloor+baseH+bob-emergeDrop));
+  r.shadow.position.y=-.74-(bob-emergeDrop)/r.scale;r.chargeRing.position.y=-.72-(bob-emergeDrop)/r.scale;
   const engageDist=r.kind==='scout'?9.6:r.kind==='boss'?9.2:8.2;
-  const inCombatRange=atRing||r.dist<=engageDist;
+  const inCombatRange=emerge>=.98&&(atRing||r.dist<=engageDist);
   const warning=armAttack(r,time,inCombatRange&&(run.wave!==1||run.shots>0||time>2.2));
   if(warning&&!r.wasCharging){sfx.playSpatial('growl',p,1);r.wasCharging=true}
   if(!warning)r.wasCharging=false;
@@ -1785,9 +1952,13 @@ function tick(now,frame=null){
   const fL=r.actor.joints.footL.localToWorld(_v1.set(0,-.11,.035)).y;
   const fR=r.actor.joints.footR.localToWorld(_v2.set(0,-.11,.035)).y;
   const footY=fL<fR?fL:fR;
-  const targetCorr=Math.max(-.28,Math.min(.24,arenaFloor-footY));
-  r.groundCorr=smooth(r.groundCorr??targetCorr,targetCorr,dt,18);
-  p.y+=r.groundCorr;r.shadow.position.y=-.74-(bob+r.groundCorr)/r.scale;r.chargeRing.position.y=-.72-(bob+r.groundCorr)/r.scale;
+  if(emerge>=.98){
+   const targetCorr=Math.max(-.28,Math.min(.24,arenaFloor-footY));
+   r.groundCorr=smooth(r.groundCorr??targetCorr,targetCorr,dt,18);
+   p.y+=r.groundCorr;
+  }
+  r.shadow.position.y=-.74-(bob-emergeDrop+(emerge>=.98?r.groundCorr:0))/r.scale;
+  r.chargeRing.position.y=-.72-(bob-emergeDrop+(emerge>=.98?r.groundCorr:0))/r.scale;
   if(attack.damage)sendEnemyBolt(r,attack.damage);
   r.bar.visible=r.hp<r.maxHp||warning||lastAim?.robot===r;
   r.bar.quaternion.copy(_q1.copy(g.quaternion).invert().multiply(view.quaternion));
@@ -1812,6 +1983,13 @@ function tick(now,frame=null){
     if(e.mats)for(const m of e.mats)m.opacity=(e.life/e.max)*.8;
    }
    if(e.dust){e.obj.scale.setScalar(1+(1-e.life/e.max)*3.2);e.obj.position.y+=dt*.18}
+   if(e.portal){
+    const p=1-e.life/e.max;
+    const sc=p<.22?(p/.22):(p>.72?(1-(p-.72)/.28):1);
+    e.obj.scale.setScalar(Math.max(.01,sc));
+    e.obj.rotation.y+=dt*4.5;
+    if(e.mats)for(const m of e.mats)m.opacity=Math.min(1,sc)*.88;
+   }
   }
  }
  updateSparkPool(dt);
@@ -1882,13 +2060,12 @@ function tick(now,frame=null){
   if(t>=1){discardRobot(r);fallen.splice(i,1)}
  }
 
- view.updateMatrixWorld(true);anchorFeedback();updateTargetCue();updateThreats();
+ view.updateMatrixWorld(true);anchorFeedback();updateTargetCue();
  const fired=commitPendingShot();
  if(!lastAim||time-aimAt>.033){lastAim=rayHit();aimAt=time}
  const aimHit=lastAim;
  if(!fired){poseBowCharge(visualDraw,aimHit,readyToNock)}
  else{updateBowLayout(0);poseBowCharge(0,aimHit,false)}
- updateStringHandle(!fired&&readyToNock);
  dom.aim.classList.toggle('lock',!!aimHit.robot&&aimHit.robot.hp>0);
  dom.aimZone.hidden=!aimHit.robot||aimHit.robot.hp<=0;
  if(aimHit.robot&&aimHit.robot.hp>0){
@@ -1957,7 +2134,7 @@ async function start(selected){
   }
   dom.startStatus.textContent='Preparing animated characters…';
   if(!await monsterReady)throw Error('Could not load character model. Please try refreshing.');
-  if(canvasFallback)await Promise.allSettled([atlas.decode(),bowAtlas.decode(),arenaArt.decode()]);
+  if(canvasFallback){ensureFallbackArt();await Promise.allSettled([atlas.decode(),bowAtlas.decode(),arenaArt.decode()]);}
  }catch(e){
   stopCamera();
   dom.homeError.textContent=e.name==='NotAllowedError'?'Camera or motion permission was denied. Allow access and try again.':e.name==='NotFoundError'?'No camera found. Use Training arena.':(e.message||'Could not open camera. Try Training arena.');
@@ -1997,7 +2174,7 @@ async function restartGame(){
 function beginRun(placed=false){
  clearRobots();stopHeldFire();keysHeld.clear();
  if(document.pointerLockElement)document.exitPointerLock?.();
- impactUntil=0;visualDraw=0;lastAim=null;aimAt=-1;drawReleaseAt=-1;nextFootstep=0;shakePower=0;fovPunch=0;wantDraw=null;rightDrag=null;multiKillCount=0;multiKillAt=0;combatFlashPower=0;bloomAutoOff=false;lastReloadPct=-1;lastDhyanaPct=-1;lastDrawPct=-1;lastDangerOp='';astraEnergy=MAX_ASTRA_ENERGY;selectedAstra='steel';dhyanaFocus=100;dhyanaActive=false;hitStopUntil=0;mods=defaultModifiers();activeBoons=null;boonOpenAt=0;if(dom.boonModal)dom.boonModal.hidden=true;if(dom.dhyanaBtn)dom.dhyanaBtn.classList.remove('active');if(dom.dhyanaVignette)dom.dhyanaVignette.classList.remove('active');
+ impactUntil=0;visualDraw=0;lastAim=null;aimAt=-1;drawReleaseAt=-1;nextFootstep=0;shakePower=0;fovPunch=0;wantDraw=null;rightDrag=null;multiKillCount=0;multiKillAt=0;combatFlashPower=0;bloomAutoOff=false;lastReloadPct=-1;lastDhyanaPct=-1;lastDrawPct=-1;lastDangerOp='';astraEnergy=MAX_ASTRA_ENERGY;selectedAstra='steel';dhyanaFocus=100;dhyanaActive=false;hitStopUntil=0;killCamUntil=0;perfectCuePlayed=false;lightSampleAt=0;if(dom.radarArc)dom.radarArc.hidden=true;dom.aim.classList.remove('perfect');if(hemiLight){hemiLight.color.setHex(0xd2e2fa);hemiLight.intensity=1.1}if(keyLight){keyLight.color.setHex(0xffe2be);keyLight.intensity=2.55}mods=defaultModifiers();activeBoons=null;boonOpenAt=0;if(dom.boonModal)dom.boonModal.hidden=true;if(dom.dhyanaBtn)dom.dhyanaBtn.classList.remove('active');if(dom.dhyanaVignette)dom.dhyanaVignette.classList.remove('active');
  run=newRun();time=0;last=0;shotAt=-1;nextWave=0;nextDamageTime=0;streak=bestStreak=0;qualityAt=0;avgFrame=.016;reloadAt=0;damageUntil=0;hitUntil=0;yaw=0;pitch=0;recoil=0;
  ended=false;paused=false;running=true;trackingReady=true;
  world.visible=mode==='demo';
@@ -2091,7 +2268,7 @@ function showSettings(inGame=false){
 }
 
 function how(){
- openModal('help','How to play','<ol class="steps"><li><strong>Spatial AR / Motion Camera:</strong> Point at a clear floor to place the arena, then physically turn your phone to track the rakshas.</li><li><strong>Desktop FPS Aim (Recommended):</strong> Click <strong>FPS AIM</strong> in Training mode to aim freely with your mouse and <strong>hold Left-Click to draw &amp; release to shoot</strong> (Esc exits FPS Aim).</li><li><strong>Easy bow controls:</strong> Hold the play area or <strong>DRAW</strong> to draw automatically. In Training or camera touch mode, slide that same finger in any direction to aim. In motion camera / Spatial AR, turn your phone to aim. <strong>Lift your finger to shoot.</strong> No string pulling is needed. Use CANCEL DRAW to put the arrow away.</li><li><strong>Divya Astras (Keys 1–5 / Scroll / Tap):</strong> Channel Tapasya energy to invoke <strong>Agni Astra</strong> (fire blast + burn), <strong>Vayu Astra</strong> (piercing gale + knockback + shatters enemy bolts), <strong>Indra Vajra</strong> (chain lightning + stun), and <strong>Brahmastra</strong> (supreme solar nova)!</li><li><strong>Weak Points &amp; Parrying:</strong> Headshots deal critical damage and restore Tapasya; shoot incoming orange bolts mid-air for a <strong>+50 PARRY</strong> bonus!</li></ol><p>Stay aware of your surroundings in AR; only virtual rakshas are targets.</p>',[['Got it',()=>closeModal()]]);
+ openModal('help','How to play','<ol class="steps"><li><strong>Spatial AR / Motion Camera:</strong> Point at a clear floor to place the arena, then physically turn your phone to track the rakshas.</li><li><strong>Desktop FPS Aim (Recommended):</strong> Click <strong>FPS AIM</strong> in Training mode to aim freely with your mouse and <strong>hold Left-Click to draw &amp; release to shoot</strong> (Esc exits FPS Aim).</li><li><strong>Easy bow controls:</strong> Hold the play area or <strong>DRAW</strong> to draw automatically. In Training or camera touch mode, slide that same finger in any direction to aim. In motion camera / Spatial AR, turn your phone to aim. <strong>Lift your finger to shoot.</strong> No string pulling is needed. Use CANCEL DRAW to put the arrow away.</li><li><strong>Gold ring:</strong> Release while the crosshair glows gold for a perfect shot. This grants extra damage and breaks Guard shields. Head and leg shots also bypass shields.</li><li><strong>Divya Astras (Keys 1–5 / Scroll / Tap):</strong> Channel Tapasya energy to invoke <strong>Agni Astra</strong> (fire blast + burn), <strong>Vayu Astra</strong> (piercing gale + knockback + shatters enemy bolts), <strong>Indra Vajra</strong> (chain lightning + stun), and <strong>Brahmastra</strong> (supreme solar nova)!</li><li><strong>Weak Points &amp; Parrying:</strong> Headshots deal critical damage and restore Tapasya; shoot incoming orange bolts mid-air for a <strong>+50 PARRY</strong> bonus!</li></ol><p>Stay aware of your surroundings in AR; only virtual rakshas are targets.</p>',[['Got it',()=>closeModal()]]);
 }
 
 dom.startXR.onclick=startSpatial;dom.startCamera.onclick=()=>start('camera');dom.startDemo.onclick=()=>start('demo');

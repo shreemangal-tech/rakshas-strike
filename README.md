@@ -1,3 +1,10 @@
+## V30 — Clean gamer edition
+
+- Added the gold perfect-draw window and bow runes, Guard shield blocking/shattering, multi-phase boss reinforcements/volleys, summoning portals, contact shadows, camera room-light sampling, directional threat indicators, brief finishing slow motion and procedural battle percussion.
+- Completing a wave restores the quiver and clears remaining enemy projectiles. Fallback artwork now loads only when the Lite renderer needs it, and unused legacy draw controls were removed.
+- Preserved numeric combat feedback and the clean HUD. Corrected boss phase progression for burn/area damage and skipped thresholds, behind-player radar direction, the camera-drag CSS selector and reduced-motion warning behavior. Detailed feature explanations remain in How to play.
+- Validation: 106 automated tests and 42 browser checks, including perfect-draw UI, radar input transparency, compact hit feedback, automatic quiver refill, seven responsive sizes and kill-to-next-wave progression. Portrait/landscape visual reviews passed. Real phone camera, sensor and WebXR testing remains outstanding.
+
 ## V25 — AR aiming and portrait bow framing
 
 - Merged the supplied V25 patch onto V24 while preserving the corrected projectile/trail rotations and their geometry tests.

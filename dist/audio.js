@@ -696,4 +696,41 @@ export class SoundEngine {
       }
     } catch {}
   }
+
+  // V28 Phase 3: Lightweight procedural temple war-drum pulse (Mridangam/Taiko cadence).
+  // Scales intensity from normal waves (1) to Boss waves (2) and drops to a deep heartbeat in slow-mo.
+  stepBattlePulse(dt, intensity = 0, slowMo = false) {
+    if (!this.enabled || !this.ctx || intensity <= 0 || !Number.isFinite(dt) || dt <= 0) {
+      this._pulseTimer = 0;
+      return false;
+    }
+    const bpm = slowMo ? 58 : intensity >= 2 ? 128 : 102;
+    const stepSec = 60 / (bpm * 2); // eighth-note grid
+    this._pulseTimer = (this._pulseTimer || 0) + dt;
+    if (this._pulseTimer < stepSec) return false;
+    this._pulseTimer -= stepSec;
+    this._pulseBeat = ((this._pulseBeat || 0) + 1) % 8;
+    const b = this._pulseBeat;
+    try {
+      if (this.ctx.state === 'suspended') return false;
+      if (slowMo) {
+        if (b === 0 || b === 2) {
+          this._tone(58, 28, 0.22, b === 0 ? 0.14 : 0.09, 'sine', 0);
+        }
+        return true;
+      }
+      if (b === 0 || (intensity >= 2 && b === 3) || b === 4) {
+        // Deep resonant temple war-drum thump
+        const vol = (b === 0 ? 0.11 : 0.075) * (intensity >= 2 ? 1.25 : 0.9);
+        this._tone(b === 0 ? 74 : 64, 30, 0.17, vol, 'sine', 0);
+        this._noise(220, 0.08, vol * 0.65, 'lowpass', 0.9, 0, 80, 'brown');
+      } else if (b === 2 || b === 6 || (intensity >= 2 && b === 7)) {
+        // Crisp wooden Mridangam rim accent
+        this._noise(1150, 0.045, intensity >= 2 ? 0.055 : 0.038, 'bandpass', 2.4, 0, 520, 'white');
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
 }
